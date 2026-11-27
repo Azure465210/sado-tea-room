@@ -128,33 +128,57 @@
         [
           8.5,
           {
-            "en": "I take the fukusa from my obi, already folded diagonally into a triangle, and hold its corners.",
-            "ja": "帯から三角に折った帛紗を取り、角を持ちます。",
-            "yomi": "おびからさんかくにおったふくさをとり、かどをもちます。"
+            "en": "My left hand draws the fukusa from my obi; my right lifts the far corner until the diagonal stands upright.",
+            "ja": "左手で帯から帛紗を引き出し、右手で向こうの角を上げて、対角線をまっすぐに立てます。",
+            "yomi": "ひだりてでおびからふくさをひきだし、みぎてでむこうのかどをあげて、たいかくせんをまっすぐにたてます。"
           }
         ],
         [
-          17,
+          16.4,
           {
-            "en": "I tuck the loose edge, fold over my left thumb, and crease the tail with my right index finger. Then I wipe the tea container, the natsume.",
-            "ja": "端を折り込み、左の親指を軸に半分に折ります。右の人差し指で残った端に折り目をつけ、この帛紗で棗を清めます。",
-            "yomi": "はしをおりこみ、ひだりのおやゆびをじくにはんぶんにおります。みぎのひとさしゆびでのこったはしにおりめをつけ、このふくさでなつめをきよめます。"
+            "en": "I fold in the loose sail, then turn my left palm up.",
+            "ja": "垂れた端を折り込み、左の手のひらを上に返します。",
+            "yomi": "たれたはしをおりこみ、ひだりのてのひらをうえにかえします。"
           }
         ],
         [
-          33,
+          21.4,
           {
-            "en": "Then the bamboo scoop, the chashaku: three wipes along it.",
-            "ja": "次は竹の茶杓です。長さに沿って三度拭います。",
-            "yomi": "つぎはたけのちゃしゃくです。ながさにそってさんどぬぐいます。"
+            "en": "I fold it in half over my thumb. My index finger draws a line, then tucks the tail under.",
+            "ja": "親指を軸に半分に折ります。人差し指で一の字を引き、端を下へ折り込みます。",
+            "yomi": "おやゆびをじくにはんぶんにおります。ひとさしゆびでいちのじをひき、はしをしたへおりこみます。"
           }
         ],
         [
-          40,
+          28.7,
+          {
+            "en": "Now the tea container, the natsume: I wipe the lid.",
+            "ja": "では、棗の蓋を拭き清めます。",
+            "yomi": "では、なつめのふたをふききよめます。"
+          }
+        ],
+        [
+          33.4,
+          {
+            "en": "I fold the fukusa again and rest it on my left palm.",
+            "ja": "帛紗を捌き直して、左の手のひらにのせます。",
+            "yomi": "ふくさをさばきなおして、ひだりのてのひらにのせます。"
+          }
+        ],
+        [
+          39.1,
+          {
+            "en": "Then the bamboo scoop, the chashaku: three wipes.",
+            "ja": "次は竹の茶杓です。三度拭います。",
+            "yomi": "つぎはたけのちゃしゃくです。さんどぬぐいます。"
+          }
+        ],
+        [
+          42.6,
           {
             "en": "They are already clean. This is to calm my mind and to show respect to you.",
-            "ja": "道具はすでに清潔です。心を整え、お客様に敬意を示すために拭います。",
-            "yomi": "どうぐはすでにせいけつです。こころをととのえ、おきゃくさまにけいいをしめすためにぬぐいます。"
+            "ja": "道具はもう清潔です。心を整え、お客様に敬意を込めて拭います。",
+            "yomi": "どうぐはもうせいけつです。こころをととのえ、おきゃくさまにけいいをこめてぬぐいます。"
           }
         ]
       ],
@@ -178,9 +202,9 @@
             "yomi": "ふくさはどうおるのですか？"
           },
           {
-            "en": "Start with the diagonal triangle. Raise the right corner, then regrip the middle of the edge and tuck the sail with the left fingers. Turn the left palm up, fold the opposite corners together, then use the right index to crease the tail and transfer the pad.",
-            "ja": "斜めに折った三角形から始めます。右の角を上げ、辺の中央を持ち直して、左の指で端を折り込みます。左の手のひらを上に返して対角を重ね、右の人差し指で端に折り目をつけて持ち替えます。",
-            "yomi": "ななめにおったさんかくけいからはじめます。みぎのかどをあげ、へんのちゅうおうをもちなおして、ひだりのゆびではしをおりこみます。ひだりのてのひらをうえにかえしてたいかくをかさね、みぎのひとさしゆびではしにおりめをつけてもちかえます。"
+            "en": "Hold the near-left corner with your left hand and pinch just inside the far-right corner with your right. Lift until the diagonal stands straight up and the cloth hangs as a triangle. Fold in the loose sail with the left fingers, put the left thumb on the centre and turn the palm up. Bring the far corner down onto the near corner over the thumb, draw a straight line across with the right index finger, and curl the tail under. The pad then goes into the right hand for wiping.",
+            "ja": "左手で手前の左の角を持ち、右手で向こうの右の角の少し内側をつまみます。対角線がまっすぐに立ち、帛紗が三角に垂れるまで持ち上げます。垂れた端を左の指で折り込み、左の親指を中心に当てて、手のひらを上に返します。親指の上で向こうの角を手前の角に重ね、右の人差し指で一の字を引いて、端を下へ折り込みます。畳んだ帛紗は右手に持ち替えて、道具を拭きます。",
+            "yomi": "ひだりてでてまえのひだりのかどをもち、みぎてでむこうのみぎのかどのすこしうちがわをつまみます。たいかくせんがまっすぐにたち、ふくさがさんかくにたれるまでもちあげます。たれたはしをひだりのゆびでおりこみ、ひだりのおやゆびをちゅうしんにあてて、てのひらをうえにかえします。おやゆびのうえでむこうのかどをてまえのかどにかさね、みぎのひとさしゆびでいちのじをひいて、はしをしたへおりこみます。たたんだふくさはみぎてにもちかえて、どうぐをふきます。"
           }
         ]
       ]
