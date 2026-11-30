@@ -15,6 +15,7 @@ const path = require('path');
   await p.goto('file://' + path.resolve(html) + (process.env.SADO_TEACHER ? '#teacher=' + process.env.SADO_TEACHER : '')); // SADO_TEACHER=ifu picks him
   await p.waitForTimeout(1500);
   await p.screenshot({ path: `${out}-intro.png` });
+  await p.click('#introContinue');
   await p.click('#start');
   await p.waitForTimeout(6600);
   await p.screenshot({ path: `${out}-step1.png` });

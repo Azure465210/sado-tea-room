@@ -69,7 +69,7 @@ if (process.argv.includes('--public')) {
     .replace('<html lang="en">', '<html lang="en" data-public-build="true">')
     .replace(/^<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+">\r?\n/m, '')
     .replace('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', './three.min.js')
-    .replace('<!--@PUBLIC_VOICE_NOTE@-->', '<p>Online narration uses voices available in your browser. <a href="./CREDITS.txt">Credits</a></p>');
+    .replace('<!--@PUBLIC_VOICE_NOTE@-->', '<p class="intro-credits-link"><a href="./CREDITS.txt">Credits</a></p>');
   fs.writeFileSync(path.join(online, 'index.html'), publicHtml);
   fs.copyFileSync(path.join(root, 'vendor', 'three.min.js'), path.join(online, 'three.min.js'));
   fs.copyFileSync(path.join(root, 'docs', 'public-credits.txt'), path.join(online, 'CREDITS.txt'));

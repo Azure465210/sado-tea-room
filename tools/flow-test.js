@@ -16,6 +16,11 @@ async function run(b, teacher) {
   await p.waitForTimeout(1000);
   await p.waitForSelector('#teacherCards [data-id]');
   say('=== teacher:', teacher, '| intro cards:', await p.$$eval('#teacherCards [data-id]', (c) => c.map((x) => x.dataset.id + (x.classList.contains('on') || x.getAttribute('aria-checked') === 'true' ? '*' : '')).join(' ')));
+  await p.click('#introContinue');
+  await p.locator('#introGuide').waitFor();
+  await p.click('#introBack');
+  await p.click('#introContinue');
+  await p.uncheck('#voiceStart');
   await p.click('#start');
   say('teacher in charge:', await p.evaluate(() => window.__sado.teacher()), '| fukusa colour:', await p.evaluate(() => '#' + window.__sado.O.fukusa.material.color.getHexString()));
   const title = () => p.textContent('#stepTitle');
@@ -58,6 +63,7 @@ async function run(b, teacher) {
   const other = teacher === 'ifu' ? 'shizue' : 'ifu';
   await setting('#teacherBtn');
   await p.click(`#teacherCards [data-id="${other}"]`);
+  await p.click('#introContinue');
   await p.click('#start'); await tick(2);
   say('after choosing', other, 'in the header:', await p.evaluate(() => window.__sado.teacher()), '|', await title(), '| line:', (await p.textContent('#line')).slice(0, 60));
   await p.evaluate((t) => window.__sado.setTeacher(t), teacher); await tick(1);

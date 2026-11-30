@@ -74,7 +74,7 @@ const BASE: Base[] = [
     id: 'shizue', nameEn: 'Shizue-sensei', nameJa: '静江先生', engine: 'Browser', gender: 'female',
     model3dUrl: null, fallback2dUrl: null, bodyType: 'humanoid', features: ['kimono', 'silver-hair', 'chignon'],
     teaRole: 'performer', accent: '#c4574f', badge: 'Tea Room original',
-    voice: { lang: 'en', tag: 'en-GB', rate: 0.92, pitch: 1, engine: 'browser', browserHint: 'female' },
+    voice: { lang: 'en', tag: 'en-GB', rate: 0.9, pitch: 0.96, engine: 'browser', browserHint: 'female' },
     fallbackCard: {
       role: { en: 'Tea teacher · Urasenke style', ja: '裏千家の茶道教授' },
       personality: {

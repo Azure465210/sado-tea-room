@@ -42,7 +42,7 @@ const lineEn = document.getElementById('lineEn');
 let displayedLine = '';
 function showLine(u = '') {
   displayedLine = u;
-  if (typeof u === 'string' || TTS.language === 'en' || !u.ja) {
+  if (typeof u === 'string' || TTS.languageFor(TEACHER) === 'en' || !u.ja) {
     ui.line.textContent = typeof u === 'string' ? u : u.en;
     ui.line.lang = 'en';
     lineEn.textContent = '';
@@ -56,7 +56,7 @@ function showLine(u = '') {
 }
 // how long the mouth moves for a line when no voice is speaking it (with a voice, 06-tts keeps it moving while it speaks)
 function talkTime(u) {
-  if (typeof u === 'string' || TTS.language === 'en' || !u.ja) {
+  if (typeof u === 'string' || TTS.languageFor(TEACHER) === 'en' || !u.ja) {
     const text = typeof u === 'string' ? u : u.en;
     return Math.min(4.5, 0.6 + text.length * 0.045);
   }
@@ -218,6 +218,10 @@ document.getElementById('guestClose').addEventListener('click', () => {
 });
 // ---------- the intro page: choose the teacher ----------
 const intro = { el: document.getElementById('intro'), cards: document.getElementById('teacherCards'), pick: TEACHER.id, entered: false, built: false };
+const introChoice = document.getElementById('introChoice');
+const introGuide = document.getElementById('introGuide');
+const introGuideTitle = document.getElementById('introGuideTitle');
+const introHear = document.getElementById('introHear');
 const voicePick = document.getElementById('voicePick');
 function buildTeacherCards() {
   intro.cards.innerHTML = '';
@@ -248,55 +252,7 @@ function buildTeacherCards() {
     nm.children[1].textContent = T.romaji;
     nm.children[2].textContent = c.role.en;
     lab.append(r, img, nm);
-    const pers = document.createElement('p');
-    pers.className = 'pers';
-    pers.textContent = c.personality.en;
-    const pj = document.createElement('p');
-    pj.className = 'pers-ja';
-    pj.lang = 'ja';
-    pj.textContent = c.personality.ja;
-    const chips = document.createElement('ul');
-    chips.className = 'chips';
-    chips.setAttribute('aria-label', 'Traits');
-    for (const tr of c.traits) {
-      const li = document.createElement('li');
-      li.innerHTML = '<span></span> <span lang="ja"></span>';
-      li.children[0].textContent = tr.en;
-      li.children[1].textContent = tr.ja;
-      chips.appendChild(li);
-    }
-    const sample = document.createElement('button');
-    sample.type = 'button';
-    sample.className = 'btn sample';
-    sample.textContent = 'Hear a sample';
-    sample.setAttribute('aria-label', 'Hear a sample of ' + T.name);
-    sample.addEventListener('click', (e) => {
-      e.stopPropagation();
-      pickTeacher(id);
-      TTS.say(T.greeting, { force: true, teacher: T, mouth: false });
-      const box = card.querySelector('.say');
-      box.hidden = false;
-      box.textContent = '';
-      const ja = document.createElement('span');
-      if (T.greeting.ja) {
-        ja.lang = 'ja';
-        ja.textContent = T.greeting.ja;
-        const en = document.createElement('small');
-        en.textContent = T.greeting.en;
-        box.append(ja, en);
-      } else box.textContent = T.greeting.en;
-    });
-    const said = document.createElement('p');
-    said.className = 'say';
-    said.hidden = true;
-    said.setAttribute('aria-live', 'polite');
-    card.append(lab, pers, pj, chips, sample, said);
-    if (T.credit) {
-      const cr = document.createElement('small');
-      cr.className = 'credit';
-      cr.textContent = T.credit;
-      card.append(cr);
-    }
+    card.append(lab);
     // a click anywhere on the card chooses it
     card.addEventListener('click', (e) => {
       if (e.target.closest('button')) return;
@@ -319,30 +275,24 @@ function buildSelector() {
   intro.el.classList.add('has-selector');
   intro.selector = window.SadoSelector.mountSelector(intro.cards, {
     currentId: TEACHER.id,
+    showDetails: false,
     onChoose: (id) => {
       if (!TEACHERS[id]) return;
       pickTeacher(id, true);
-      if (TTS.showFor) TTS.showFor(id);
     },
-    speak: speakGreeting,
-    // on a wide screen the dossier sits beside the cards, in view: its own Enter button saves scrolling to the one below
-    onEnter: () => document.getElementById('start').click(),
-    enterLabel: () => document.getElementById('start').textContent,
   });
   intro.built = true;
 }
-// the sample greeting when a card is chosen (or "Hear the greeting"), through 06-tts: the character's engine or browser voice.
-// Choosing a card is silent when the "Read the explanations aloud" box is unticked; the explicit "Hear the greeting" button
-// (o.explicit) always speaks. The promise settles when the voice stops (talking animation).
-function speakGreeting(id, o) {
-  const T = TEACHERS[id];
-  // silent (voice box unticked, or no voice): a settled promise, so the selector card does not mime a greeting nobody hears
-  if (!T || !TTS.ok || (!(o && o.explicit) && !document.getElementById('voiceStart').checked)) return Promise.resolve();
-  return new Promise((done) => {
-    TTS.say(T.greeting, { force: true, teacher: T, mouth: false, onEnd: () => done() });
-    setTimeout(done, 20000);
-  });
-}
+introHear.addEventListener('click', () => {
+  if (introHear.getAttribute('aria-pressed') === 'true') return TTS.cancel();
+  const teacher = TEACHERS[intro.pick];
+  introHear.setAttribute('aria-pressed', 'true');
+  introHear.textContent = 'Stop greeting';
+  TTS.say(teacher.greeting, { force: true, teacher, mouth: false, onEnd() {
+    introHear.setAttribute('aria-pressed', 'false');
+    introHear.textContent = 'Hear the greeting';
+  } });
+});
 function pickTeacher(id, fromSelector) {
   intro.pick = id;
   if (intro.selector) {
@@ -360,20 +310,31 @@ function pickTeacher(id, fromSelector) {
 // the Voice selector: the installed voices of the chosen teacher's language, best first; "Automatic" uses the ranking
 function updateVoiceCopy() {
   const T = TEACHERS[intro.pick];
-  const english = TTS.language === 'en';
-  const description = english ? T.intro.replace(/in Japanese,? with English subtitles/, 'in English') : T.intro;
-  document.getElementById('introText').textContent = 'No headset needed. ' + description;
-  document.getElementById('voiceLabel').textContent = english ? 'Read the explanations aloud in English' : T.voiceLabel;
+  const japanese = TTS.languageFor(T) === 'ja';
+  document.getElementById('introHost').textContent = T.name;
+  document.getElementById('introHostJa').textContent = T.nameJa;
+  document.getElementById('introPortrait').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(T.art.svg);
+  document.getElementById('introText').textContent = T.intro.replace(/in English|in Japanese,? with English subtitles/, japanese ? 'in Japanese, with English subtitles' : 'in English');
+  document.getElementById('voiceLabel').textContent = japanese ? 'Read the explanations aloud in Japanese' : 'Read the explanations aloud in English';
+  const characterCredit = document.getElementById('introCharacterCredit');
+  characterCredit.hidden = !T.credit;
+  characterCredit.textContent = T.credit || '';
 }
 function fillVoicePick() {
   const T = TEACHERS[intro.pick];
   const list = TTS.voicesFor(T);
-  const note = TTS.plan(T).fallback ? ' (English browser fallback)' : '';
+  const route = TTS.route(T);
+  const credit = TTS.creditFor(T);
+  const creditLabel = document.getElementById('introVoiceCredit');
+  creditLabel.hidden = !credit;
+  creditLabel.textContent = credit;
   const own = TTS.chosenName(T.id);
   voicePick.innerHTML = '';
   const auto = document.createElement('option');
   auto.value = '';
-  auto.textContent = 'Automatic' + note;
+  auto.textContent = 'Automatic';
+  if (route.speaker) auto.textContent += ' · ' + route.speaker.name;
+  else if (TTS.plan(T).fallback && !own) auto.textContent += ' · English browser voice';
   voicePick.appendChild(auto);
   for (const v of list) {
     const o = document.createElement('option');
@@ -383,13 +344,17 @@ function fillVoicePick() {
   }
   voicePick.value = list.some((v) => v.name === own) ? own : '';
   voicePick.disabled = !TTS.ok;
+  introHear.disabled = !TTS.ok;
 }
-voicePick.addEventListener('change', () => TTS.setChosen(intro.pick, voicePick.value));
+voicePick.addEventListener('change', () => {
+  TTS.setChosen(intro.pick, voicePick.value);
+  fillVoicePick();
+});
 TTS.onVoices(() => intro.built && fillVoicePick());
 const languageControls = ['introLanguage', 'lessonLanguage'].map(id => document.getElementById(id));
 function syncLanguage() {
   const language = TTS.language;
-  document.documentElement.dataset.narration = language;
+  document.documentElement.dataset.narration = TTS.languageFor(TEACHER);
   for (const control of languageControls) control.value = language;
 }
 for (const control of languageControls) {
@@ -406,8 +371,29 @@ for (const control of languageControls) {
   });
 }
 syncLanguage();
+function focusInstructor(tries = 20) {
+  if (intro.el.hidden || introChoice.hidden) return;
+  const current = intro.cards.querySelector('.tcard.on input, [role="radio"][aria-checked="true"]');
+  if (current) current.focus({ preventScroll: true });
+  else if (tries > 0) setTimeout(() => focusInstructor(tries - 1), 50);
+}
+function showIntroStage(guide, moveFocus = true) {
+  introChoice.hidden = guide;
+  introGuide.hidden = !guide;
+  intro.el.setAttribute('aria-labelledby', guide ? 'introGuideTitle' : 'introTitle');
+  intro.el.scrollTop = 0;
+  if (guide) fillVoicePick();
+  if (!moveFocus) return;
+  if (guide) introGuideTitle.focus({ preventScroll: true });
+  else focusInstructor();
+}
+document.getElementById('introContinue').addEventListener('click', () => showIntroStage(true));
+document.getElementById('introBack').addEventListener('click', () => {
+  TTS.cancel();
+  showIntroStage(false);
+});
 function openIntro() {
-  document.getElementById('start').textContent = intro.entered ? 'Back to the tea room' : 'Enter the tea room'; // before the selector renders (it shows the same label)
+  document.getElementById('start').textContent = intro.entered ? 'Back to the tea room' : 'Enter the tea room';
   if (!intro.built) buildSelector();
   pickTeacher(TEACHER.id);
   if (intro.entered) document.getElementById('voiceStart').checked = voiceOn; // keep the header's Voice setting
@@ -415,13 +401,7 @@ function openIntro() {
   setBehind(true);
   paused = intro.entered; // the lesson waits behind the page
   TTS.cancel();
-  // focus the chosen teacher (the React selector draws its cards a moment after it is mounted)
-  const focusCur = (tries) => {
-    const cur = intro.cards.querySelector('.tcard.on input, [role="radio"][aria-checked="true"]');
-    if (cur) cur.focus({ preventScroll: true });
-    else if (tries > 0) setTimeout(() => focusCur(tries - 1), 50);
-  };
-  focusCur(20);
+  showIntroStage(false);
 }
 // while the teacher page is open, the room behind it is out of reach (a modal for keyboard and screen-reader users)
 function setBehind(off) {
@@ -436,6 +416,7 @@ function setTeacher(id) {
   if (!TEACHERS[id]) return false;
   const changed = TEACHER.id !== id;
   TEACHER = TEACHERS[id];
+  syncLanguage();
   rememberTeacher(id);
   if (changed) {
     AVATAR.dispose();
@@ -458,6 +439,7 @@ function applyTeacher() {
   document.getElementById('askTitle').textContent = 'Ask ' + TEACHER.name;
 }
 document.getElementById('start').addEventListener('click', () => {
+  if (introGuide.hidden) return;
   intro.el.hidden = true;
   setBehind(false);
   setVoice(document.getElementById('voiceStart').checked); // this click is the gesture browsers need before they will speak
@@ -491,14 +473,15 @@ document.getElementById('teacherBtn').addEventListener('click', openIntro);
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!intro.el.hidden) {
-    // the teacher page is open: the lesson behind it must not move. Enter on a teacher radio enters the room.
+    // Enter on the current choice advances to the introduction.
     if (e.key === 'Escape') {
-      closeIntro();
+      if (!introGuide.hidden) document.getElementById('introBack').click();
+      else closeIntro();
       return;
     }
-    if (e.key === 'Enter' && e.target.matches && e.target.matches('.tcard input, #sado-selector [role="radio"]')) {
+    if (e.key === 'Enter' && !introChoice.hidden && e.target.matches && e.target.matches('.tcard input, #sado-selector [role="radio"]')) {
       e.preventDefault();
-      document.getElementById('start').click();
+      document.getElementById('introContinue').click();
     }
     return;
   }

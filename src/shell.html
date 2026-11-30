@@ -104,11 +104,22 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #guest ol,#guest ul{margin:0;padding-left:18px;display:grid;gap:4px}
 #guest .close{justify-self:end;background:none;border:0;color:var(--muted);font:500 .8rem var(--body);cursor:pointer}
 #guest b.jp{font-weight:500;color:var(--muted)}
-#intro{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(20,28,24,.6);padding:16px;overflow:auto}
-#intro .card{background:var(--panel-solid);color:var(--ink);border-radius:16px;max-width:880px;width:100%;padding:24px;display:grid;gap:12px;border:1px solid var(--line);min-width:0}
-#intro{place-items:start center}
+#intro{position:absolute;inset:0;z-index:6;display:grid;place-items:start center;background:rgba(20,28,24,.6);padding:16px;overflow:auto}
+#intro .card{background:var(--panel-solid);color:var(--ink);border-radius:16px;max-width:740px;width:100%;padding:24px;display:grid;gap:18px;border:1px solid var(--line);min-width:0}
 #intro>.card{margin-block:auto}
-.pick-h{margin:4px 0 0;font-family:var(--display);font-size:1.1rem}
+.pick-h{margin:4px 0 0;text-align:center;font-family:var(--display);font-size:1.1rem}
+.intro-stage{display:grid;gap:16px}
+.intro-stage[hidden]{display:none}
+.intro-choice h1{text-align:center}
+.intro-choice .intro-continue{justify-self:center;min-width:min(230px,100%)}
+.intro-guide h2{margin:0;font:600 clamp(1.35rem,3vw,1.7rem) var(--display)}
+.intro-guide h2:focus{outline:none}
+.intro-host{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.intro-host img{width:56px;height:64px;object-fit:cover;border-radius:8px;flex:none}
+.intro-host strong{display:block;font-size:1rem}
+.intro-host [lang="ja"]{color:var(--muted);font-size:.82rem}
+.intro-host .btn{margin-left:auto;flex:none}
+.intro-actions{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 /* teacher cards: side by side, stacked on narrow screens; the whole card is the choice (a radio inside the label) */
 .teachers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media (max-width:700px){.teachers{grid-template-columns:minmax(0,1fr)}}
@@ -189,8 +200,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 }
 #intro h1 small{display:block;font-size:.6em;color:var(--matcha);font-weight:500;margin-top:4px}
 #introText{margin:0;line-height:1.5;color:var(--muted);font-size:.95rem}
+.intro-credit,.intro-credits-link{margin:0;color:var(--muted);font-size:.78rem}
+.intro-credits-link a{color:var(--matcha)}
 #introTips{margin:0;padding-left:18px;color:var(--ink);font-size:.9rem;line-height:1.6}
-@media (max-width:640px){#intro .card{padding:16px}#introTips{display:none}}
+@media (max-width:640px){#intro .card{padding:14px}.intro-host{flex-wrap:wrap}.intro-host .btn{margin-left:0}}
 @media (max-width:640px){#ask{display:none}#ask.open{display:grid;top:auto;bottom:150px;max-height:40vh}.brand span{display:none}}
 /* voice engine panel (06-tts): local VOICEVOX / COEIROINK, status line, setup hint, credit */
 #enginePanel{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px;font-size:.85rem;background:var(--bg);min-width:0}
@@ -211,13 +224,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #enginePanel details ul{margin:4px 0 0;padding-left:18px;display:grid;gap:3px}
 #enginePanel code{font-size:.8em;overflow-wrap:anywhere}
 /* the 3D instructor selector (React bundle, styles inlined below) inside the intro page */
-#intro.has-selector>.card{max-width:1240px;padding:20px 20px 22px}
 #intro.has-selector .selector-host{min-width:0;background:linear-gradient(170deg,#1d2427,#121618 70%);border-radius:14px;color-scheme:dark}
 #intro.has-selector .selector-host #sado-selector .ss-root{padding:16px 18px 18px}
-#intro.has-selector #start{justify-self:center;min-width:min(300px,100%);box-shadow:0 6px 18px rgba(0,0,0,.3)}
-/* sticky only on phones, where the card list is long; scroll-padding keeps a focused card clear of it */
-@media (max-width:640px){#intro.has-selector #start{position:sticky;bottom:10px;z-index:3}#intro.has-selector{scroll-padding-bottom:72px}}
-@media (max-width:640px){#intro.has-selector>.card{padding:12px 10px 16px}#intro.has-selector .selector-host #sado-selector .ss-root{padding:12px 10px 14px}}
+@media (max-width:640px){#intro.has-selector .selector-host #sado-selector .ss-root{padding:12px 10px 14px}}
 #settingsToggle{margin-left:auto;width:42px;height:42px;padding:0;font-size:25px;display:grid;place-items:center}
 #settingsPanel{position:absolute;right:16px;top:calc(var(--top-h,64px) + 8px);width:min(390px,calc(100vw - 32px));max-height:calc(100% - var(--top-h,64px) - 24px);overflow:auto;padding:16px;background:var(--panel-solid);border:1px solid var(--line);border-radius:16px;z-index:4;box-shadow:0 8px 30px #0003}
 #settingsPanel[hidden]{display:none}
@@ -264,7 +273,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="tbtn" id="voice" aria-pressed="false">Voice: off</button>
     <button class="tbtn" id="guestToggle">Guest</button>
   </div>
-  <label class="vsel">Narration language <select id="lessonLanguage"><option value="original">Character default</option><option value="en">English</option></select></label>
+  <label class="vsel">Narration language <select id="lessonLanguage"><option value="original">Character default</option><option value="en">English</option><option value="ja">日本語 · Japanese</option></select></label>
   <h3>Key poses</h3>
 <div id="poses" class="ui" aria-label="Pose pictures of this step" hidden></div>
 </section>
@@ -324,25 +333,40 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
   </div>
 </div>
 
-<div id="intro">
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
   <div class="card">
-    <h1>Sado Tea Room<small>A tea ceremony you can watch in your browser</small></h1>
-    <p id="introText">No headset needed. Choose your teacher: they will make a bowl of usucha, thin tea, in eight short steps and explain each one. At the end, you whisk a bowl yourself.</p>
-    <h2 class="pick-h" id="pickH">Choose your teacher</h2>
-    <div class="teachers" id="teacherCards" role="radiogroup" aria-labelledby="pickH"></div>
-    <ul id="introTips">
-      <li>Drag to look around, scroll or pinch to zoom.</li>
-      <li>Press <b>Next</b> when you are ready for the next step.</li>
-      <li>Tap any utensil to learn its name. Use <b>Ask</b> for common questions.</li>
-      <li>The small pictures show the key poses of each step. Tap one to jump to it.</li>
-    </ul>
-    <div class="voicebox">
-      <label class="vsel">Narration language <select id="introLanguage"><option value="original">Character default</option><option value="en">English</option></select></label>
-      <label class="check"><input type="checkbox" id="voiceStart" checked> <span id="voiceLabel">Read the explanations aloud (English voice)</span></label>
-      <label class="vsel">Voice <select id="voicePick" aria-label="Voice of the chosen teacher"><option value="">Automatic</option></select></label>
-    </div>
-    <!--@PUBLIC_VOICE_NOTE@-->
-    <button class="btn primary" id="start">Enter the tea room</button>
+    <section class="intro-stage intro-choice" id="introChoice">
+      <h1 id="introTitle">Sado Tea Room</h1>
+      <h2 class="pick-h" id="pickH">Choose your instructor</h2>
+      <div class="teachers" id="teacherCards" role="radiogroup" aria-labelledby="pickH"></div>
+      <button class="btn primary intro-continue" id="introContinue" type="button">Next</button>
+    </section>
+    <section class="intro-stage intro-guide" id="introGuide" hidden>
+      <h2 id="introGuideTitle" tabindex="-1">Before you begin</h2>
+      <div class="intro-host">
+        <img id="introPortrait" alt="" width="56" height="64">
+        <div><strong id="introHost"></strong><span id="introHostJa" lang="ja"></span></div>
+        <button class="btn" id="introHear" type="button">Hear the greeting</button>
+      </div>
+      <p id="introText"></p>
+      <ul id="introTips">
+        <li>Drag to look around, scroll or pinch to zoom.</li>
+        <li>Press <b>Next</b> to move through the ceremony.</li>
+        <li>Tap utensils to learn their names. Open <b>Ask</b> for common questions.</li>
+      </ul>
+      <div class="voicebox">
+        <label class="vsel">Narration language <select id="introLanguage"><option value="original">Character default</option><option value="en">English</option><option value="ja">日本語 · Japanese</option></select></label>
+        <label class="check"><input type="checkbox" id="voiceStart" checked> <span id="voiceLabel">Read the explanations aloud (English voice)</span></label>
+        <label class="vsel">Voice <select id="voicePick" aria-label="Voice of the chosen teacher"><option value="">Automatic</option></select></label>
+      </div>
+      <p id="introVoiceCredit" class="intro-credit" hidden></p>
+      <p id="introCharacterCredit" class="intro-credit" hidden></p>
+      <!--@PUBLIC_VOICE_NOTE@-->
+      <div class="intro-actions">
+        <button class="btn" id="introBack" type="button">Change instructor</button>
+        <button class="btn primary" id="start" type="button">Enter the tea room</button>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -352,15 +376,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="btn" id="engineRetry" type="button">Check again</button>
   </div>
   <label class="check"><input type="checkbox" id="engineUse"> <span>Use VOICEVOX / COEIROINK running on this PC</span></label>
-  <p id="engineStatus" aria-live="polite">Off: the browser's own voices are used.</p>
+  <p id="engineStatus" aria-live="polite">Local voice engines are off.</p>
   <p id="engineNow"></p>
   <p id="engineCredit" hidden></p>
   <details>
     <summary>How to set up</summary>
     <ul>
-      <li>Start COEIROINK v2 with the 虚音イフ voice on this computer, then tick the box. English narration uses the browser voice.</li>
+      <li>Shizue’s lesson includes Kokoro Emma in English and VOICEVOX:冥鳴ひまり in Japanese. Ifu can use the local COEIROINK v2 voice (虚音イフ).</li>
       <li>COEIROINK: if it is running but shows as not found, check that the engine accepts requests from other origins (CORS) and restart it.</li>
-      <li>This works from the downloaded HTML file opened on the same PC, not inside the claude.ai preview (the browser blocks it there).</li>
+      <li>To use the local engines, open the downloaded lesson on the PC running them.</li>
     </ul>
   </details>
 </div>

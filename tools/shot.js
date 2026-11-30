@@ -18,7 +18,8 @@ const path = require('path');
   await p.goto('file://' + path.resolve(html) + (teacher ? '#teacher=' + teacher : ''));
   await p.waitForTimeout(1200);
   if (errs.length) { console.log('ERRORS', JSON.stringify(errs)); }
-  await p.click('#start').catch(() => {});
+  await p.click('#introContinue');
+  await p.click('#start');
   if (hideUi) await p.addStyleTag({ content: '.ui,#intro{display:none!important}' });
   let shotN = 0;
   for (const sh of shots) {

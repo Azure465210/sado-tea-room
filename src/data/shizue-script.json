@@ -2,7 +2,9 @@
   "teacher": "shizue",
   "language": "en",
   "greeting": {
-    "en": "Welcome to my tea room. I am Shizue. Today I will make a bowl of thin tea for you, one step at a time. Please sit comfortably and watch."
+    "en": "Welcome to my tea room. I am Shizue. Today I will make a bowl of thin tea for you, one step at a time. Please sit comfortably and watch.",
+    "ja": "私の茶室へようこそ。静江と申します。今日は薄茶を一服、手順を追ってお点てします。どうぞ楽にしてご覧ください。",
+    "yomi": "わたしのちゃしつへようこそ。しずえともうします。きょうはうすちゃをいっぷく、てじゅんをおっておたてします。どうぞらくにしてごらんください。"
   },
   "steps": [
     {
@@ -10,37 +12,51 @@
         [
           2.5,
           {
-            "en": "Welcome. Please sit comfortably and take a moment to settle in."
+            "en": "Welcome. Please sit comfortably and take a moment to settle in.",
+            "ja": "ようこそ。どうぞお楽に。",
+            "yomi": "ようこそ。どうぞおらくに。"
           }
         ],
         [
           5.2,
           {
-            "en": "Today I will make a bowl of thin tea, usucha, for you."
+            "en": "Today I will make a bowl of thin tea, usucha, for you.",
+            "ja": "今日は薄茶を一服、お点てします。",
+            "yomi": "きょうはうすちゃをいっぷく、おたてします。"
           }
         ],
         [
           12.6,
           {
-            "en": "First a sweet, then the tea. Press Next whenever you are ready."
+            "en": "First a sweet, then the tea. Press Next whenever you are ready.",
+            "ja": "お菓子を先に。「Next」でお進みください。",
+            "yomi": "おかしをさきに。ねくすとでおすすみください。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "Why does the host bow?"
+            "en": "Why does the host bow?",
+            "ja": "亭主はなぜお辞儀をするのですか？",
+            "yomi": "ていしゅはなぜおじぎをするのですか？"
           },
           {
-            "en": "A bow opens and closes every meeting in the tea room. It says: I am glad you came, and I will do my best for you."
+            "en": "A bow opens and closes every meeting in the tea room. It says: I am glad you came, and I will do my best for you.",
+            "ja": "茶室でのひとときは、お辞儀で始まり、お辞儀で終わります。お越しいただいた喜びと、心を込めてお迎えする気持ちを伝えます。",
+            "yomi": "ちゃしつでのひとときは、おじぎではじまり、おじぎでおわります。おこしいただいたよろこびと、こころをこめておむかえするきもちをつたえます。"
           }
         ],
         [
           {
-            "en": "Where should I sit?"
+            "en": "Where should I sit?",
+            "ja": "どこに座ればよいですか？",
+            "yomi": "どこにすわればよいですか？"
           },
           {
-            "en": "In a real tea room the guests sit in a row on the host's right, directly on the tatami. Here your seat is in front of the host, so that you can see everything she does."
+            "en": "In a real tea room the guests sit in a row on the host's right, directly on the tatami. Here your seat is in front of the host, so that you can see everything she does.",
+            "ja": "実際の茶室では、亭主の右手に客が並んで畳に座ります。ここでは手元がよく見えるよう、亭主の正面に座っていただきます。",
+            "yomi": "じっさいのちゃしつでは、ていしゅのみぎてにきゃくがならんでたたみにすわります。ここではてもとがよくみえるよう、ていしゅのしょうめんにすわっていただきます。"
           }
         ]
       ]
@@ -50,37 +66,51 @@
         [
           0.5,
           {
-            "en": "Please have a sweet. This is a nerikiri, a soft main sweet of white bean paste, shaped for the season."
+            "en": "Please have a sweet. This is a nerikiri, a soft main sweet of white bean paste, shaped for the season.",
+            "ja": "お菓子をどうぞ。練り切りという、白あんで季節をかたどった柔らかな主菓子です。",
+            "yomi": "おかしをどうぞ。ねりきりという、しろあんできせつをかたどったやわらかなおもがしです。"
           }
         ],
         [
           8,
           {
-            "en": "Set one on your kaishi paper. Use the kuromoji pick to cut it into bites, and finish the sweet before I serve the tea."
+            "en": "Set one on your kaishi paper. Use the kuromoji pick to cut it into bites, and finish the sweet before I serve the tea.",
+            "ja": "懐紙に一つ取り、黒文字で切って、お茶の前にお召し上がりください。",
+            "yomi": "かいしにひとつとり、くろもじできって、おちゃのまえにおめしあがりください。"
           }
         ],
         [
           13.5,
           {
-            "en": "With thin tea, light dry sweets, higashi, are also common. Today it is a main sweet, so you need the pick."
+            "en": "With thin tea, light dry sweets, higashi, are also common. Today it is a main sweet, so you need the pick.",
+            "ja": "薄茶には干菓子も。今日は主菓子なので黒文字を。",
+            "yomi": "うすちゃにはひがしも。きょうはおもがしなのでくろもじを。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "Why eat the sweet first?"
+            "en": "Why eat the sweet first?",
+            "ja": "なぜ先にお菓子をいただくのですか？",
+            "yomi": "なぜさきにおかしをいただくのですか？"
           },
           {
-            "en": "The sweet lines the mouth with sweetness, so the slightly bitter matcha tastes round and clean. It is never eaten with the tea."
+            "en": "The sweet lines the mouth with sweetness, so the slightly bitter matcha tastes round and clean. It is never eaten with the tea.",
+            "ja": "お菓子の甘みが口に残ると、抹茶のほろ苦さがまろやかに感じられます。お茶と一緒にではなく、お茶の前にいただきます。",
+            "yomi": "おかしのあまみがくちにのこると、まっちゃのほろにがさがまろやかにかんじられます。おちゃといっしょにではなく、おちゃのまえにいただきます。"
           }
         ],
         [
           {
-            "en": "What is higashi?"
+            "en": "What is higashi?",
+            "ja": "干菓子とはどんなお菓子ですか？",
+            "yomi": "ひがしとはどんなおかしですか？"
           },
           {
-            "en": "Dry pressed sugar sweets, often shaped like flowers or leaves. They are picked up with the fingers and need no kuromoji; they usually go with thin tea."
+            "en": "Dry pressed sugar sweets, often shaped like flowers or leaves. They are picked up with the fingers and need no kuromoji; they usually go with thin tea.",
+            "ja": "砂糖などを押し固めた乾いたお菓子で、花や葉にかたどったものもあります。手で取っていただくので黒文字は要りません。薄茶によく添えます。",
+            "yomi": "さとうなどをおしかためたかわいたおかしで、はなやはにかたどったものもあります。てでとっていただくのでくろもじはいりません。うすちゃによくそえます。"
           }
         ]
       ]
@@ -90,49 +120,67 @@
         [
           0.4,
           {
-            "en": "First I bring the bowl, the tea container and the whisk in front of my knees."
+            "en": "First I bring the bowl, the tea container and the whisk in front of my knees.",
+            "ja": "まず茶碗、棗、茶筅を膝の前へ運びます。",
+            "yomi": "まずちゃわん、なつめ、ちゃせんをひざのまえへはこびます。"
           }
         ],
         [
           8.5,
           {
-            "en": "I take the fukusa from my obi, already folded diagonally into a triangle, and hold its corners."
+            "en": "I take the fukusa from my obi, already folded diagonally into a triangle, and hold its corners.",
+            "ja": "帯から三角に折った帛紗を取り、角を持ちます。",
+            "yomi": "おびからさんかくにおったふくさをとり、かどをもちます。"
           }
         ],
         [
           17,
           {
-            "en": "I tuck the loose edge, fold over my left thumb, and crease the tail with my right index finger. Then I wipe the tea container, the natsume."
+            "en": "I tuck the loose edge, fold over my left thumb, and crease the tail with my right index finger. Then I wipe the tea container, the natsume.",
+            "ja": "端を折り込み、左の親指を軸に半分に折ります。右の人差し指で残った端に折り目をつけ、この帛紗で棗を清めます。",
+            "yomi": "はしをおりこみ、ひだりのおやゆびをじくにはんぶんにおります。みぎのひとさしゆびでのこったはしにおりめをつけ、このふくさでなつめをきよめます。"
           }
         ],
         [
           33,
           {
-            "en": "Then the bamboo scoop, the chashaku: three wipes along it."
+            "en": "Then the bamboo scoop, the chashaku: three wipes along it.",
+            "ja": "次は竹の茶杓です。長さに沿って三度拭います。",
+            "yomi": "つぎはたけのちゃしゃくです。ながさにそってさんどぬぐいます。"
           }
         ],
         [
           40,
           {
-            "en": "They are already clean. This is to calm my mind and to show respect to you."
+            "en": "They are already clean. This is to calm my mind and to show respect to you.",
+            "ja": "道具はすでに清潔です。心を整え、お客様に敬意を示すために拭います。",
+            "yomi": "どうぐはすでにせいけつです。こころをととのえ、おきゃくさまにけいいをしめすためにぬぐいます。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "Is the fukusa only for cleaning?"
+            "en": "Is the fukusa only for cleaning?",
+            "ja": "帛紗は道具を拭くためだけのものですか？",
+            "yomi": "ふくさはどうぐをふくためだけのものですか？"
           },
           {
-            "en": "No. The utensils are clean before the ceremony. Wiping them in front of you prepares the heart, not the object."
+            "en": "No. The utensils are clean before the ceremony. Wiping them in front of you prepares the heart, not the object.",
+            "ja": "道具はお点前の前からきれいです。お客様の前で清めるのは、心を整えるためでもあります。",
+            "yomi": "どうぐはおてまえのまえからきれいです。おきゃくさまのまえできよめるのは、こころをととのえるためでもあります。"
           }
         ],
         [
           {
-            "en": "How is the fukusa folded?"
+            "en": "How is the fukusa folded?",
+            "ja": "帛紗はどう折るのですか？",
+            "yomi": "ふくさはどうおるのですか？"
           },
           {
-            "en": "Start with the diagonal triangle. Raise the right corner, then regrip the middle of the edge and tuck the sail with the left fingers. Turn the left palm up, fold the opposite corners together, then use the right index to crease the tail and transfer the pad."
+            "en": "Start with the diagonal triangle. Raise the right corner, then regrip the middle of the edge and tuck the sail with the left fingers. Turn the left palm up, fold the opposite corners together, then use the right index to crease the tail and transfer the pad.",
+            "ja": "斜めに折った三角形から始めます。右の角を上げ、辺の中央を持ち直して、左の指で端を折り込みます。左の手のひらを上に返して対角を重ね、右の人差し指で端に折り目をつけて持ち替えます。",
+            "yomi": "ななめにおったさんかくけいからはじめます。みぎのかどをあげ、へんのちゅうおうをもちなおして、ひだりのゆびではしをおりこみます。ひだりのてのひらをうえにかえしてたいかくをかさね、みぎのひとさしゆびではしにおりめをつけてもちかえます。"
           }
         ]
       ]
@@ -142,55 +190,75 @@
         [
           0.5,
           {
-            "en": "I take the ladle, the hishaku, in my left hand and hold it upright, like a hand mirror. My right hand opens the kettle lid with the fukusa and rests it on the futaoki."
+            "en": "I take the ladle, the hishaku, in my left hand and hold it upright, like a hand mirror. My right hand opens the kettle lid with the fukusa and rests it on the futaoki.",
+            "ja": "柄杓を左手で手鏡のように立てます。右手は帛紗で釜の蓋を取り、蓋置に置きます。",
+            "yomi": "ひしゃくをひだりてでてかがみのようにたてます。みぎてはふくさでかまのふたをとり、ふたおきにおきます。"
           }
         ],
         [
           11,
           {
-            "en": "The damp linen cloth, the chakin, comes out of the bowl and waits on the lid."
+            "en": "The damp linen cloth, the chakin, comes out of the bowl and waits on the lid.",
+            "ja": "湿らせた茶巾を蓋の上へ。",
+            "yomi": "しめらせたちゃきんをふたのうえへ。"
           }
         ],
         [
           14,
           {
-            "en": "Now I warm the bowl: one ladle of hot water from the kettle."
+            "en": "Now I warm the bowl: one ladle of hot water from the kettle.",
+            "ja": "茶碗を温めましょう。釜から柄杓に一杯、湯を取ります。",
+            "yomi": "ちゃわんをあたためましょう。かまからひしゃくにいっぱい、ゆをとります。"
           }
         ],
         [
           25.5,
           {
-            "en": "I rest the ladle on the kettle and check the whisk in the warm water, lifting it to look at the tines."
+            "en": "I rest the ladle on the kettle and check the whisk in the warm water, lifting it to look at the tines.",
+            "ja": "柄杓を釜に預け、湯の中で茶筅を調べます。持ち上げて穂先を確かめます。",
+            "yomi": "ひしゃくをかまにあずけ、ゆのなかでちゃせんをしらべます。もちあげてほさきをたしかめます。"
           }
         ],
         [
           38.5,
           {
-            "en": "Then I pour the water into the waste bowl, the kensui, on my left."
+            "en": "Then I pour the water into the waste bowl, the kensui, on my left.",
+            "ja": "湯は左の建水へ捨てます。",
+            "yomi": "ゆはひだりのけんすいへすてます。"
           }
         ],
         [
           42.5,
           {
-            "en": "And I wipe the bowl with the chakin."
+            "en": "And I wipe the bowl with the chakin.",
+            "ja": "そして、茶巾で茶碗を拭きます。",
+            "yomi": "そして、ちゃきんでちゃわんをふきます。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "Why lift the whisk?"
+            "en": "Why lift the whisk?",
+            "ja": "なぜ茶筅を持ち上げるのですか？",
+            "yomi": "なぜちゃせんをもちあげるのですか？"
           },
           {
-            "en": "This is chasen-tōshi: the host checks that no tine is broken, and softens the bamboo in warm water so it does not snap while whisking."
+            "en": "This is chasen-tōshi: the host checks that no tine is broken, and softens the bamboo in warm water so it does not snap while whisking.",
+            "ja": "茶筅通しです。穂が折れていないか確かめ、湯で竹をしなやかにして、点てるときに折れにくくします。",
+            "yomi": "ちゃせんとおしです。ほがおれていないかたしかめ、ゆでたけをしなやかにして、たてるときにおれにくくします。"
           }
         ],
         [
           {
-            "en": "Why open the lid with the cloth?"
+            "en": "Why open the lid with the cloth?",
+            "ja": "なぜ帛紗で蓋を開けるのですか？",
+            "yomi": "なぜふくさでふたをあけるのですか？"
           },
           {
-            "en": "The iron lid is hot. The folded fukusa protects the fingers, and the lid rests on the bamboo futaoki, never on the tatami."
+            "en": "The iron lid is hot. The folded fukusa protects the fingers, and the lid rests on the bamboo futaoki, never on the tatami.",
+            "ja": "鉄の蓋は熱いので、畳んだ帛紗で指を守ります。取った蓋は畳に直接置かず、竹の蓋置にのせます。",
+            "yomi": "てつのふたはあついので、たたんだふくさでゆびをまもります。とったふたはたたみにちょくせつおかず、たけのふたおきにのせます。"
           }
         ]
       ]
@@ -200,37 +268,51 @@
         [
           0.5,
           {
-            "en": "I hold the tea container, the natsume, in my left hand and lift the lid with my right, resting it beside the bowl."
+            "en": "I hold the tea container, the natsume, in my left hand and lift the lid with my right, resting it beside the bowl.",
+            "ja": "棗を左手に持ち、右手で蓋を取って茶碗の脇に置きます。",
+            "yomi": "なつめをひだりてにもち、みぎてでふたをとってちゃわんのわきにおきます。"
           }
         ],
         [
           7,
           {
-            "en": "One scoop of matcha, and then half a scoop. One and a half for thin tea."
+            "en": "One scoop of matcha, and then half a scoop. One and a half for thin tea.",
+            "ja": "抹茶を茶杓に一杯、それから半分。薄茶は一杯半です。",
+            "yomi": "まっちゃをちゃしゃくにいっぱい、それからはんぶん。うすちゃはいっぱいはんです。"
           }
         ],
         [
           16,
           {
-            "en": "A light tap of the scoop on the rim, then the lid goes back and the natsume returns to its place."
+            "en": "A light tap of the scoop on the rim, then the lid goes back and the natsume returns to its place.",
+            "ja": "茶杓で縁を軽く打ちます。蓋をして、棗を元の場所に戻します。",
+            "yomi": "ちゃしゃくでふちをかるくうちます。ふたをして、なつめをもとのばしょにもどします。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "How much matcha is that?"
+            "en": "How much matcha is that?",
+            "ja": "抹茶はどのくらい入れますか？",
+            "yomi": "まっちゃはどのくらいいれますか？"
           },
           {
-            "en": "About 2 grams: one full scoop and a half. For thick tea, koicha, the host uses about three scoops per person."
+            "en": "About 2 grams: one full scoop and a half. For thick tea, koicha, the host uses about three scoops per person.",
+            "ja": "茶杓で一杯半、およそ二グラムです。濃茶なら、一人分でおよそ三杯使います。",
+            "yomi": "ちゃしゃくでいっぱいはん、およそにぐらむです。こいちゃなら、ひとりぶんでおよそさんばいつかいます。"
           }
         ],
         [
           {
-            "en": "Why tap the scoop?"
+            "en": "Why tap the scoop?",
+            "ja": "なぜ茶杓で縁を打つのですか？",
+            "yomi": "なぜちゃしゃくでふちをうつのですか？"
           },
           {
-            "en": "A light tap on the rim drops the last powder from the scoop into the bowl."
+            "en": "A light tap on the rim drops the last powder from the scoop into the bowl.",
+            "ja": "縁を軽く打つと、茶杓に残った抹茶が茶碗に落ちます。",
+            "yomi": "ふちをかるくうつと、ちゃしゃくにのこったまっちゃがちゃわんにおちます。"
           }
         ]
       ]
@@ -240,37 +322,51 @@
         [
           0.5,
           {
-            "en": "One ladle of hot water from the kettle, but I pour only part of it into the bowl."
+            "en": "One ladle of hot water from the kettle, but I pour only part of it into the bowl.",
+            "ja": "釜から柄杓に一杯取りますが、茶碗にはその一部だけを注ぎます。",
+            "yomi": "かまからひしゃくにいっぱいとりますが、ちゃわんにはそのいちぶだけをそそぎます。"
           }
         ],
         [
           9,
           {
-            "en": "About sixty millilitres. Too much water makes it watery."
+            "en": "About sixty millilitres. Too much water makes it watery.",
+            "ja": "約六十ミリリットル。多いと薄くなります。",
+            "yomi": "やくろくじゅうみりりっとる。おおいとうすくなります。"
           }
         ],
         [
           13,
           {
-            "en": "The rest goes back into the kettle, so nothing is wasted."
+            "en": "The rest goes back into the kettle, so nothing is wasted.",
+            "ja": "残ったお湯は釜へ戻します。無駄にせずに使いましょう。",
+            "yomi": "のこったおゆはかまへもどします。むだにせずにつかいましょう。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "How hot is the water?"
+            "en": "How hot is the water?",
+            "ja": "湯の温度はどのくらいですか？",
+            "yomi": "ゆのおんどはどのくらいですか？"
           },
           {
-            "en": "Just under the boil in the kettle, about 80 °C by the time it reaches the bowl."
+            "en": "Just under the boil in the kettle, about 80 °C by the time it reaches the bowl.",
+            "ja": "釜の中では沸く少し手前です。茶碗に入る頃には八十度ほどになります。",
+            "yomi": "かまのなかではわくすこしまえです。ちゃわんにはいるころにははちじゅうどほどになります。"
           }
         ],
         [
           {
-            "en": "Why return water to the kettle?"
+            "en": "Why return water to the kettle?",
+            "ja": "なぜ湯を釜に戻すのですか？",
+            "yomi": "なぜゆをかまにもどすのですか？"
           },
           {
-            "en": "The host scoops a full ladle so the movement is always the same, then returns what is not needed. Nothing is wasted."
+            "en": "The host scoops a full ladle so the movement is always the same, then returns what is not needed. Nothing is wasted.",
+            "ja": "柄杓でいつも一杯くむと、動きが揃います。使わなかった湯は釜へ戻すので無駄になりません。",
+            "yomi": "ひしゃくでいつもいっぱいくむと、うごきがそろいます。つかわなかったゆはかまへもどすのでむだになりません。"
           }
         ]
       ]
@@ -280,37 +376,51 @@
         [
           0.5,
           {
-            "en": "My left hand steadies the bowl. I move the whisk with my wrist in quick strokes, as if I were writing the letter M."
+            "en": "My left hand steadies the bowl. I move the whisk with my wrist in quick strokes, as if I were writing the letter M.",
+            "ja": "左手で茶碗を支えます。エムの字を描くように、手首で茶筅を素早く動かします。",
+            "yomi": "ひだりてでちゃわんをささえます。えむのじをえがくように、てくびでちゃせんをすばやくうごかします。"
           }
         ],
         [
           10,
           {
-            "en": "The foam becomes fine and smooth."
+            "en": "The foam becomes fine and smooth.",
+            "ja": "泡がきめ細かく、なめらかになってきました。",
+            "yomi": "あわがきめこまかく、なめらかになってきました。"
           }
         ],
         [
           15,
           {
-            "en": "At the end I move slowly in a circle and lift the whisk from the centre."
+            "en": "At the end I move slowly in a circle and lift the whisk from the centre.",
+            "ja": "仕上げにゆっくり円を描き、真ん中から茶筅を引き上げます。",
+            "yomi": "しあげにゆっくりえんをえがき、まんなかからちゃせんをひきあげます。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "Why so fast?"
+            "en": "Why so fast?",
+            "ja": "なぜ茶筅を素早く動かすのですか？",
+            "yomi": "なぜちゃせんをすばやくうごかすのですか？"
           },
           {
-            "en": "Fast strokes break the powder into the water and build fine foam. Slow stirring leaves lumps."
+            "en": "Fast strokes break the powder into the water and build fine foam. Slow stirring leaves lumps.",
+            "ja": "素早く動かすと抹茶が湯に均一に混ざり、細かな泡が立ちます。ゆっくりだと、だまになりやすいのです。",
+            "yomi": "すばやくうごかすとまっちゃがゆにきんいつにまざり、こまかなあわがたちます。ゆっくりだと、だまになりやすいのです。"
           }
         ],
         [
           {
-            "en": "Does the foam matter?"
+            "en": "Does the foam matter?",
+            "ja": "泡は大切ですか？",
+            "yomi": "あわはたいせつですか？"
           },
           {
-            "en": "In Urasenke, yes: a smooth layer of small bubbles. Other schools prefer less foam. Both are correct."
+            "en": "In Urasenke, yes: a smooth layer of small bubbles. Other schools prefer less foam. Both are correct.",
+            "ja": "裏千家では、細かくなめらかな泡を立てます。泡を控えめにする流派もあり、どちらもそれぞれの作法です。",
+            "yomi": "うらせんけでは、こまかくなめらかなあわをたてます。あわをひかえめにするりゅうはもあり、どちらもそれぞれのさほうです。"
           }
         ]
       ]
@@ -320,43 +430,59 @@
         [
           0.5,
           {
-            "en": "Here is your tea. I take the bowl in my right hand and rest it on my left palm."
+            "en": "Here is your tea. I take the bowl in my right hand and rest it on my left palm.",
+            "ja": "お茶です。右手で取り、左の手のひらにのせます。",
+            "yomi": "おちゃです。みぎてでとり、ひだりのてのひらにのせます。"
           }
         ],
         [
           5,
           {
-            "en": "I turn it clockwise twice, a quarter turn each time, so the front faces you."
+            "en": "I turn it clockwise twice, a quarter turn each time, so the front faces you.",
+            "ja": "時計回りに四分の一ずつ二度回し、正面をお客様に向けます。",
+            "yomi": "とけいまわりによんぶんのいちずつにどまわし、しょうめんをおきゃくさまにむけます。"
           }
         ],
         [
           12,
           {
-            "en": "And I place it in front of you. Before you drink, turn it clockwise as I did, so your lips do not touch the front."
+            "en": "And I place it in front of you. Before you drink, turn it clockwise as I did, so your lips do not touch the front.",
+            "ja": "飲む前に時計回りに回して、正面を外します。",
+            "yomi": "のむまえにとけいまわりにまわして、しょうめんをはずします。"
           }
         ],
         [
           16.4,
           {
-            "en": "Please enjoy your tea at your own pace. I will wait quietly while you drink."
+            "en": "Please enjoy your tea at your own pace. I will wait quietly while you drink.",
+            "ja": "どうぞごゆっくり。静かにお待ちします。",
+            "yomi": "どうぞごゆっくり。しずかにおまちします。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "What do I say when I receive it?"
+            "en": "What do I say when I receive it?",
+            "ja": "受け取るときは何と言いますか？",
+            "yomi": "うけとるときはなんといいますか？"
           },
           {
-            "en": "Bow slightly and say \"Otemae chōdai itashimasu\": I gratefully receive your tea. In English, a simple thank you is welcome."
+            "en": "Bow slightly and say \"Otemae chōdai itashimasu\": I gratefully receive your tea. In English, a simple thank you is welcome.",
+            "ja": "軽くお辞儀をして、「お点前頂戴いたします」と言います。英語なら、ひと言お礼を伝えるだけでも大丈夫です。",
+            "yomi": "かるくおじぎをして、おてまえちょうだいいたしますといいます。えいごなら、ひとことおれいをつたえるだけでもだいじょうぶです。"
           }
         ],
         [
           {
-            "en": "How do I drink?"
+            "en": "How do I drink?",
+            "ja": "どうやって飲みますか？",
+            "yomi": "どうやってのみますか？"
           },
           {
-            "en": "Lift the bowl with your right hand, rest it on your left palm, turn it clockwise twice, and drink in about three sips. Wipe the rim with your fingers, turn the bowl back, and set it down."
+            "en": "Lift the bowl with your right hand, rest it on your left palm, turn it clockwise twice, and drink in about three sips. Wipe the rim with your fingers, turn the bowl back, and set it down.",
+            "ja": "右手で茶碗を取り、左の手のひらにのせます。時計回りに二度回し、三口ほどでいただきます。飲み口を指で拭い、向きを戻して置きます。",
+            "yomi": "みぎてでちゃわんをとり、ひだりのてのひらにのせます。とけいまわりににどまわし、みくちほどでいただきます。のみくちをゆびでぬぐい、むきをもどしておきます。"
           }
         ]
       ]
@@ -366,25 +492,35 @@
         [
           0,
           {
-            "en": "In a real gathering only the host whisks. Here you may try it, and then drink as a guest."
+            "en": "In a real gathering only the host whisks. Here you may try it, and then drink as a guest.",
+            "ja": "茶会では亭主がお茶を点てますが、ここではご自分でお試しいただけます。そのあと、お客様としてお茶をお召し上がりください。",
+            "yomi": "ちゃかいではていしゅがおちゃをたてますが、ここではごじぶんでおためしいただけます。そのあと、おきゃくさまとしておちゃをおめしあがりください。"
           }
         ]
       ],
       "qs": [
         [
           {
-            "en": "What am I doing right?"
+            "en": "What am I doing right?",
+            "ja": "茶筅の動かし方はこれでよいですか？",
+            "yomi": "ちゃせんのうごかしかたはこれでよいですか？"
           },
           {
-            "en": "Keep the whisk upright and move your wrist, not your arm. Quick and light is better than strong."
+            "en": "Keep the whisk upright and move your wrist, not your arm. Quick and light is better than strong.",
+            "ja": "茶筅を立て、腕ではなく手首で動かします。力を入れるより、軽く素早く動かしましょう。",
+            "yomi": "ちゃせんをたて、うでではなくてくびでうごかします。ちからをいれるより、かるくすばやくうごかしましょう。"
           }
         ],
         [
           {
-            "en": "What if the foam is uneven?"
+            "en": "What if the foam is uneven?",
+            "ja": "泡が均一にならないときは？",
+            "yomi": "あわがきんいつにならないときは？"
           },
           {
-            "en": "Finish with one slow circle and lift the whisk from the centre of the bowl. The big bubbles disappear."
+            "en": "Finish with one slow circle and lift the whisk from the centre of the bowl. The big bubbles disappear.",
+            "ja": "仕上げにゆっくり一周させ、茶碗の真ん中から茶筅を引き上げましょう。大きな泡が消えます。",
+            "yomi": "しあげにゆっくりいっしゅうさせ、ちゃわんのまんなかからちゃせんをひきあげましょう。おおきなあわがきえます。"
           }
         ]
       ]
@@ -392,45 +528,71 @@
   ],
   "guestIntro": [
     {
-      "en": "You are the guest now. First the greeting: lay your closed fan in front of your knees and bow to the host."
+      "en": "You are the guest now. First the greeting: lay your closed fan in front of your knees and bow to the host.",
+      "ja": "ここからはお客様の役です。まず閉じた扇子を膝の前に置き、亭主にお辞儀をします。",
+      "yomi": "ここからはおきゃくさまのやくです。まずとじたせんすをひざのまえにおき、ていしゅにおじぎをします。"
     },
     {
-      "en": "Now the sweet. Take one nerikiri from the dish onto your kaishi, cut it with the kuromoji and eat it in three bites."
+      "en": "Now the sweet. Take one nerikiri from the dish onto your kaishi, cut it with the kuromoji and eat it in three bites.",
+      "ja": "次はお菓子です。練り切りを一つ懐紙に取り、黒文字で切って三口でいただきます。",
+      "yomi": "つぎはおかしです。ねりきりをひとつかいしにとり、くろもじできってみくちでいただきます。"
     },
     {
-      "en": "In a real gathering only the host whisks. Here you may try it: move your pointer quickly from side to side over the bowl until the foam is smooth."
+      "en": "In a real gathering only the host whisks. Here you may try it: move your pointer quickly from side to side over the bowl until the foam is smooth.",
+      "ja": "茶会では亭主がお茶を点てますが、ここではお試しいただけます。泡がなめらかになるまで、茶碗の上でポインターを素早く左右に動かしましょう。",
+      "yomi": "ちゃかいではていしゅがおちゃをたてますが、ここではおためしいただけます。あわがなめらかになるまで、ちゃわんのうえでぽいんたーをすばやくさゆうにうごかしましょう。"
     }
   ],
   "guestDrink": [
     {
-      "en": "First, bow to the host and say: “Otemae chōdai itashimasu” – I gratefully receive your tea."
+      "en": "First, bow to the host and say: “Otemae chōdai itashimasu” – I gratefully receive your tea.",
+      "ja": "まず亭主にお辞儀をして、「お点前頂戴いたします」とご挨拶します。",
+      "yomi": "まずていしゅにおじぎをして、おてまえちょうだいいたしますとごあいさつします。"
     },
     {
-      "en": "Pick the bowl up with your right hand, rest it on your left palm, and raise it a little in thanks."
+      "en": "Pick the bowl up with your right hand, rest it on your left palm, and raise it a little in thanks.",
+      "ja": "右手で茶碗を取り、左の手のひらにのせます。感謝を込めて少し持ち上げます。",
+      "yomi": "みぎてでちゃわんをとり、ひだりのてのひらにのせます。かんしゃをこめてすこしもちあげます。"
     },
     {
-      "en": "Turn the bowl clockwise, two small turns, so that you do not drink from its front."
+      "en": "Turn the bowl clockwise, two small turns, so that you do not drink from its front.",
+      "ja": "茶碗を時計回りに少しずつ二度回し、正面を外していただきます。",
+      "yomi": "ちゃわんをとけいまわりにすこしずつにどまわし、しょうめんをはずしていただきます。"
     },
     {
-      "en": "Drink in about three sips. On the last sip, a small slurp tells the host you have finished."
+      "en": "Drink in about three sips. On the last sip, a small slurp tells the host you have finished.",
+      "ja": "三口ほどで飲みます。最後に小さく吸う音を立てて、飲み終えたことを亭主に知らせます。",
+      "yomi": "みくちほどでのみます。さいごにちいさくすうおとをたてて、のみおえたことをていしゅにしらせます。"
     },
     {
-      "en": "Wipe the rim where your lips touched with your thumb and finger, then wipe your fingers on your kaishi."
+      "en": "Wipe the rim where your lips touched with your thumb and finger, then wipe your fingers on your kaishi.",
+      "ja": "口をつけた縁を親指と人差し指で拭い、その指を懐紙で拭きます。",
+      "yomi": "くちをつけたふちをおやゆびとひとさしゆびでぬぐい、そのゆびをかいしでふきます。"
     },
     {
-      "en": "Turn the bowl back, so that its front faces you again."
+      "en": "Turn the bowl back, so that its front faces you again.",
+      "ja": "茶碗の向きを戻して、正面をご自分の方に向けます。",
+      "yomi": "ちゃわんのむきをもどして、しょうめんをごじぶんのほうにむけます。"
     },
     {
-      "en": "Set it down outside the edge of your mat and look at it closely: the shape, the glaze, the foot. This is called haiken."
+      "en": "Set it down outside the edge of your mat and look at it closely: the shape, the glaze, the foot. This is called haiken.",
+      "ja": "畳の縁の外へ茶碗を置き、形や釉薬、高台をよく見ます。これを拝見といいます。",
+      "yomi": "たたみのへりのそとへちゃわんをおき、かたちやゆうやく、こうだいをよくみます。これをはいけんといいます。"
     },
     {
-      "en": "When you hand the bowl back, turn its front to the host and say “Gochisōsama deshita”: thank you for the tea."
+      "en": "When you hand the bowl back, turn its front to the host and say “Gochisōsama deshita”: thank you for the tea.",
+      "ja": "茶碗をお返しするときは、正面を亭主に向けて、「ごちそうさまでした」とお礼を伝えます。",
+      "yomi": "ちゃわんをおかえしするときは、しょうめんをていしゅにむけて、ごちそうさまでしたとおれいをつたえます。"
     },
     {
-      "en": "That is the end of the ceremony. Thank you for being my guest."
+      "en": "That is the end of the ceremony. Thank you for being my guest.",
+      "ja": "これでお点前はおしまいです。今日はお越しいただき、ありがとうございました。",
+      "yomi": "これでおてまえはおしまいです。きょうはおこしいただき、ありがとうございました。"
     }
   ],
   "whiskDone": {
-    "en": "Well done. Now receive the bowl as a guest: press Drink and follow the steps."
+    "en": "Well done. Now receive the bowl as a guest: press Drink and follow the steps.",
+    "ja": "上手に点てられましたね。次はお客様としていただきます。「Drink」を選んで、手順に沿ってお進みください。",
+    "yomi": "じょうずにたてられましたね。つぎはおきゃくさまとしていただきます。どりんくをえらんで、てじゅんにそっておすすみください。"
   }
 }

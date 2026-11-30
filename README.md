@@ -2,10 +2,11 @@
 
 This is a browser tea-ceremony (sado, Urasenke-style usucha) lesson made for an English Project Lab. It is the browser
 version of a VR "AI tea-master avatar" project, for people without a headset. The page UI is English (British spelling).
-Both instructors have English dialogue. Select **English** under **Narration language** on the opening screen or in Settings to hear it with a browser voice. By default, Shizue speaks in English and Ifu speaks in Japanese with English subtitles.
+Choose **Shizue-sensei** or **Urone If** and press **Next** to open the introduction. Pick **English** or **Japanese** under **Narration language** and use **Hear the greeting** to preview the voice. Press **Enter the tea room** to start. The default is English for Shizue and Japanese for Ifu, with English subtitles when listening in Japanese.
 
-- **Finished page:** `dist/sado-tea-room.html` is a single self-contained file of about 1.9 MB. Open it in Chrome or Edge;
-  nothing needs installing.
+Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEVOX:冥鳴ひまり recordings in Japanese. Choose **Automatic** to hear them. Browser voices are also available from the Voice menu.
+
+- **Finished page:** `dist/sado-tea-room.html` is a single HTML file. Open it in Chrome or Edge.
 - **Instructor choice:** **Shizue-sensei**, the tea room's original host, or **Urone If (虚音イフ)**. The selected instructor performs the ceremony as a full-body 3D avatar and narrates the lesson.
 - **The lesson:** 9 steps (greet → purify → … → serve), pose pictures, a Q&A drawer, tap-a-utensil names, and a guest part
   where the user whisks and drinks.
@@ -17,6 +18,7 @@ Both instructors have English dialogue. Select **English** under **Narration lan
 | `src/shell.html` | HTML and CSS shell of the page (header, intro/selector host, captions, drawers, engine panel). |
 | `src/js/NN-*.js` | Page logic, concatenated in filename order inside one IIFE by the build. Main files below. |
 | `src/data/<id>-script.json` | One English or bilingual lesson script per instructor. Schema below. |
+| `src/data/shizue-{en,ja}-audio.json` | Shizue's rendered MP3 clips keyed by the exact text sent to each speech model. |
 | `art/final/`, `art/ifu/` | Drawn SVG portrait and `spec.json` (palette, face metrics, style) for Shizue and for Urone If. `art/SPEC.md` is the drawing contract. |
 | `vendor/three.min.js` | Three.js r128, used by the tea room. |
 | `selector/` | React 18 + TypeScript + Tailwind 3 + React Three Fiber instructor selector. It builds to `selector/dist/selector.iife.js` and `selector.css`, which are inlined into the page. |
@@ -30,7 +32,7 @@ Both instructors have English dialogue. Select **English** under **Narration lan
 - **`00-setup.js`:** renderer, scene, lights, cameras. The stage is mirrored (`MIRROR`) so the kettle is on the host's left.
 - **`05-teachers.js`:** `TEACHERS`, `TEACHER`, and the helpers `teacherLines(i)`,
   `teacherQs(i)`, `teacherSays(key, k, fallback)`. The choice comes from `#teacher=<id>`, then localStorage `sado.teacher`.
-- **`06-tts.js`:** browser Web Speech, plus local **COEIROINK v2** (127.0.0.1:50032) for Ifu's Japanese narration when available. Includes voice profiles, the sentence queue, `yomi` text, and engine status.
+- **`06-tts.js`:** Shizue's bilingual recordings, browser Web Speech, and optional local voice engines. Includes voice profiles, the sentence queue, `yomi` text, and engine status.
 - **`20-rig.js`, `21-host.js`, `23-avatar.js`:**
   - **20-rig:** a human skeleton (158 cm, fixed bone lengths, 2-bone IK, automatic leaning, collision with the body, lap and utensils).
   - **21-host:** grip points on the utensils.
@@ -51,7 +53,7 @@ npm run build
 npm run preview
 ```
 
-The preview listens at `http://127.0.0.1:8777/`. The build writes the local lesson to `dist/sado-tea-room.html` and the static site to `dist/online/`. The online build uses browser voices and includes Three.js. The local lesson can use COEIROINK v2 with the Urone If model installed on the same PC.
+The preview listens at `http://127.0.0.1:8777/`. The build writes the local lesson to `dist/sado-tea-room.html` and the static site to `dist/online/`. Both include Shizue's recordings. Ifu uses a browser voice on the public site and can use COEIROINK v2 with the Urone If model installed on the same PC in the local lesson.
 
 For GitHub Pages, push the project source, select **GitHub Actions** under **Settings → Pages**, and manually run **Deploy Sado Tea Room to GitHub Pages** from the default branch. The workflow publishes `dist/online/`. See [GitHub's publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 - `/*@TEXT:path@*/` tokens in the JS are replaced by the file's text as a JSON string. A missing file stops the build unless
@@ -118,12 +120,12 @@ Each flow test takes about 4–5 minutes on a slow CPU. Debug hooks: `window.__s
 - The 27 × 30 cm fukusa starts as a diagonal triangle, then the host raises the right corner, tucks the loose edge, turns the left palm up, folds over the thumb, and creases the tail with the right index finger. Chacha JAPAN's demonstration opens with the triangle already formed and ends at the right-hand transfer. The obi pickup, exact grip angles, and curved finishing motion are modeled from the lesson notes. The natsume wipe continues the lesson. [Video reference](https://www.youtube.com/watch?v=kmw29BVt_bs).
 - Lesson controls and key poses are under the Settings gear; questions remain at the bottom. Folding pose replays open a camera framing the hands and silk.
 - The instructor list shows all characters without gender labels. The metadata still guides its order and browser voice matching.
-- For static hosting, build the selector and run `node tools/build.js --public`. Upload the contents of `dist/online` together, with `index.html` at the site root. That copy uses browser narration and ships its own Three.js file and credits. The regular `dist/sado-tea-room.html` still supports local voice engines.
+- For static hosting, build the selector and run `node tools/build.js --public`. Upload the contents of `dist/online` together, with `index.html` at the site root. That copy ships its own Three.js file and credits.
 - Settings provides **Master's view** for inspecting the folding sequence. Finger contact and arm heights are approximated. Run `node tools/fukusa-test.js` to check the folds and hand targets.
 
 - The official Urone If profile page (hasewoalice.wixsite.com/uroneif/profile) could not be read from the build environment.
   His personality comes from the owner's description and his look from `ref/uroneif-official.png`.
-- Ifu's COEIROINK voice requires the engine and model on the same PC. The public site uses browser voices.
+- Ifu's COEIROINK voice requires the engine and model on the same PC.
 - Not tested on real GPUs or real phones (headless Chromium only).
 - `node tools/collision-audit.js 0.4` samples both performers throughout the eight demonstrations. The audit estimates intersections and excludes planned contacts. Some brief sleeve catches and right-arm overlap during ladling remain.
 - The local lesson shows the COEIROINK credit when used. See [Urone If's terms](https://hasewoalice.wixsite.com/uroneif/terms-of-use) for the fan interpretation.

@@ -1,10 +1,6 @@
 // ---------- voice: text to speech for the teachers and navigators ----------
-// Every character has a voice profile (PROFILES, keyed by teacher id). The engine chain, per character:
-//   1. VOICEVOX running on the user's PC (http://127.0.0.1:50021) – speaker matched by name, style ノーマル;
-//   2. COEIROINK v2 running on the user's PC (http://127.0.0.1:50032) – speaker matched by name (虚音イフ);
-//   3. the browser's own Web Speech voices, with per-character pitch/rate and a gender-aware voice ranking.
-// The local engines are used only when the user ticks "Use VOICEVOX / COEIROINK running on this PC" (the engine panel,
-// #enginePanel); the page then probes them with short timeouts and never waits for them. Any failure falls back to 3.
+// Shizue's scripted dialogue has English and Japanese recordings. If no recording or explicit browser
+// override applies, use the character's local engine when enabled, then the browser's Web Speech voices.
 // Long text is split into sentences and queued: a short pause between sentences sounds more natural, Chrome cuts off a
 // single utterance longer than about 15 seconds, and an engine starts playing the first sentence sooner. A new line
 // cancels the old one (browser voice and audio alike). While a sentence is really being heard, the host's mouth keeps
@@ -15,7 +11,8 @@ const TTS = (function () {
   const LANGUAGE_KEY = 'sado.narrationLanguage';
   let language = 'original';
   try {
-    if (localStorage.getItem(LANGUAGE_KEY) === 'en') language = 'en';
+    const saved = localStorage.getItem(LANGUAGE_KEY);
+    if (saved === 'en' || saved === 'ja') language = saved;
   } catch (e) {}
   let voices = [];
   const listeners = [],
@@ -45,10 +42,33 @@ const TTS = (function () {
   // webPitch is meant for a voice that fits the character; see pitchFor() for the adjustment when it does not.
   // (the standalone selector demo keeps a copy of webRate / webPitch in selector/src/data/characters.ts: change both together)
   const PROFILES = {
-    shizue: { engine: 'browser', engineSpeakerName: null, styleName: null, webLang: 'en', webTag: 'en-GB', webPitch: 1, webRate: 0.92, webVoiceHints: ['Sonia', 'Libby', 'Hazel', 'Serena', 'Kate', 'Moira', 'Tessa', 'Karen', 'Samantha', 'Martha', 'Fiona', 'Susan', 'Zira', 'Aria', 'Jenny', 'female'], gender: 'female' },
+    shizue: {
+      engine: 'browser', webLang: 'en', webTag: 'en-GB', webPitch: 0.96, webRate: 0.9, gender: 'female',
+      naturalPreferences: ['Sonia', 'Libby', 'Emma', 'Aria', 'Jenny'],
+      webVoiceHints: ['Sonia', 'Libby', 'Hazel', 'Serena', 'Kate', 'Moira', 'Tessa', 'Karen', 'Samantha', 'Martha', 'Fiona', 'Susan', 'Zira', 'Aria', 'Jenny', 'female'],
+    },
     ifu: { engine: 'coeiroink', engineSpeakerName: '虚音イフ', engineMatch: 'イフ', styleName: null, webLang: 'ja', webTag: 'ja-JP', webPitch: 0.85, webPitchMatched: 1, webRate: 0.95, webVoiceHints: ['Keita', 'Ichiro', 'Daichi', 'Naoki', 'Otoya', 'Hattori', '男性', 'male'], gender: 'male' },
 
   };
+  const SHIZUE_JA = {
+    engine: 'voicevox', engineSpeakerName: '冥鳴ひまり', styleName: 'ノーマル',
+    webLang: 'ja', webTag: 'ja-JP', webPitch: 0.96, webRate: 0.92, gender: 'female',
+    naturalPreferences: ['Nanami', 'Aoi'],
+    webVoiceHints: ['Nanami', 'Aoi', 'Kyoko', 'Haruka', 'Sayaka', 'Ayumi', 'Mizuki', '女性'],
+  };
+  const shizueAudio = {
+    en: {
+      label: 'Kokoro',
+      speaker: { name: 'Emma', style: 'English' },
+      clips: JSON.parse(/*@TEXT:src/data/shizue-en-audio.json@*/ || '{}'),
+    },
+    ja: {
+      label: 'VOICEVOX',
+      speaker: { name: '冥鳴ひまり', style: 'ノーマル' },
+      clips: JSON.parse(/*@TEXT:src/data/shizue-ja-audio.json@*/ || '{}'),
+    },
+  };
+  const canPlayAudio = typeof Audio === 'function';
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const hintRe = (list) => (list && list.length ? new RegExp(list.map(escRe).join('|'), 'i') : null);
   // a teacher object (05-teachers) or an id → its profile; an unknown id gets one built from teacher.voice
@@ -58,6 +78,13 @@ const TTS = (function () {
     const T = typeof t === 'object' && t ? t : (typeof TEACHERS !== 'undefined' && TEACHERS[id]) || {},
       V = T.voice || {};
     return { engine: 'browser', webLang: V.lang || 'en', webTag: V.tag || 'en-GB', webPitch: V.pitch || 1, webRate: V.rate || 1, webHintRe: V.hint || null, webVoiceHints: [], gender: T.gender || (T.pronoun === 'she' ? 'female' : T.pronoun === 'he' ? 'male' : 'unknown') };
+  }
+  function languageFor(teacher) {
+    return language === 'original' ? profileOf(teacher).webLang : language;
+  }
+  function narrationProfile(teacher) {
+    const id = typeof teacher === 'string' ? teacher : teacher?.id;
+    return id === 'shizue' && languageFor(teacher) === 'ja' ? SHIZUE_JA : profileOf(teacher);
   }
   // the old-style voice object {lang, tag, rate, pitch, hint} (50-player's Voice selector reads teacher.voice)
   function voiceOf(t) {
@@ -79,11 +106,16 @@ const TTS = (function () {
     FEMALE = /female|女性|kyoko|nanami|haruka|ayumi|mizuki|sayaka|o-ren|shiori|mayu|nanako|google 日本語|aria|jenny|sonia|libby|zira|samantha|karen|moira|tessa|serena|kate|susan|hazel|martha|fiona/i;
   const genderRe = (g) => (g === 'female' ? FEMALE : g === 'male' ? MALE : null);
   const ofLang = (lang) => voices.filter((v) => (lang === 'ja' ? /^ja/i.test(v.lang) : /^en/i.test(v.lang)));
-  function ranked(lang, hint, tag, gender) {
+  function ranked(lang, hint, tag, gender, naturalPreferences = []) {
     // natural-sounding first (4), the name hint (2), the character's gender (1; unknown: any voice not known as a man's),
     // the exact regional tag (1); a voice of the other gender loses 1. Stable otherwise.
     const score = (v) => {
-      let s = (NICE.test(v.name) ? 4 : 0) + (hint && hint.test(v.name) ? 2 : 0) + (tag && v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase() ? 1 : 0);
+      const natural = NICE.test(v.name);
+      let s = (natural ? 4 : 0) + (hint && hint.test(v.name) ? 2 : 0) + (tag && v.lang.replace('_', '-').toLowerCase() === tag.toLowerCase() ? 1 : 0);
+      if (natural) {
+        const preferred = naturalPreferences.findIndex((name) => new RegExp('\\b' + escRe(name) + '\\b', 'i').test(v.name));
+        if (preferred >= 0) s += naturalPreferences.length - preferred;
+      }
       if (gender === 'female') s += FEMALE.test(v.name) ? 1 : MALE.test(v.name) ? -1 : 0;
       else if (gender === 'male') s += MALE.test(v.name) && !FEMALE.test(v.name) ? 1 : FEMALE.test(v.name) ? -1 : 0;
       else if (gender === 'unknown') s += MALE.test(v.name) && !FEMALE.test(v.name) ? -1 : 0;
@@ -95,10 +127,10 @@ const TTS = (function () {
       .map((x) => x[0]);
   }
   // the user's own pick, per teacher (the Voice selector on the intro page)
-  const key = (id) => 'sado.voice.' + id + (language === 'en' && profileOf(id).webLang !== 'en' ? '.en' : '');
-  function chosenName(id) {
+  const key = (id, lang = languageFor(id)) => 'sado.voice.' + id + (lang !== profileOf(id).webLang ? '.' + lang : '');
+  function chosenName(id, lang) {
     try {
-      return localStorage.getItem(key(id)) || '';
+      return localStorage.getItem(key(id, lang)) || '';
     } catch (e) {
       return '';
     }
@@ -108,6 +140,7 @@ const TTS = (function () {
       if (name) localStorage.setItem(key(id), name);
       else localStorage.removeItem(key(id));
     } catch (e) {}
+    emit();
   }
   // the pitch for a chosen browser voice: the profile's own, raised for a man's voice speaking a woman's or an unknown
   // character's part, and natural (webPitchMatched) for a man's voice speaking a man's part
@@ -119,35 +152,37 @@ const TTS = (function () {
   function profileVoices(P, lang) {
     const original = lang === P.webLang;
     const hint = original ? P.webHintRe || hintRe(P.webVoiceHints) : P.gender === 'male' ? EN_MALE : genderRe(P.gender);
-    return ranked(lang, hint, original ? P.webTag : 'en-GB', P.gender);
+    return ranked(lang, hint, original ? P.webTag : 'en-GB', P.gender, original ? P.naturalPreferences : undefined);
   }
-  function preferredVoice(list, id) {
-    const own = id && chosenName(id);
+  function preferredVoice(list, id, lang) {
+    const own = id && chosenName(id, lang);
     return list.find((v) => own && v.name === own) || list[0] || null;
   }
-  function englishFor(P) {
-    const voice = preferredVoice(profileVoices(P, 'en'), P.id);
+  function englishFor(P, choiceLanguage = 'en') {
+    const voice = preferredVoice(profileVoices(P, 'en'), P.id, choiceLanguage);
     return { voice, tag: voice?.lang || 'en-GB', rate: P.webRate, pitch: pitchFor(P, voice), lang: 'en' };
   }
   function voicesFor(teacher) {
-    const P = profileOf(speakerOf(teacher) || teacher);
-    const requested = language === 'en' ? 'en' : P.webLang;
-    const list = profileVoices(P, requested);
-    return requested === 'ja' && !list.length ? profileVoices(P, 'en') : list;
+    const T = speakerOf(teacher) || teacher;
+    const requested = languageFor(T);
+    const list = profileVoices(narrationProfile(T), requested);
+    return requested === 'ja' && !list.length ? profileVoices(profileOf(T), 'en') : list;
   }
   // how a teacher speaks with the browser right now: voice, language tag, rate and pitch; and whether the English
   // translation is used instead
   function plan(teacher) {
     const T = speakerOf(teacher) || teacher,
-      P = Object.assign({ id: typeof T === 'string' ? T : T.id }, profileOf(T));
-    if (language === 'en') return englishFor(P);
-    const list = profileVoices(P, P.webLang);
-    if (list.length || P.webLang === 'en') {
-      const voice = preferredVoice(list, P.id);
-      return { voice, tag: voice?.lang || P.webTag, rate: P.webRate, pitch: pitchFor(P, voice), lang: P.webLang };
+      id = typeof T === 'string' ? T : T.id;
+    const original = { id, ...profileOf(T) };
+    if (languageFor(T) === 'en') return englishFor(original);
+    const P = narrationProfile(T);
+    const list = profileVoices(P, 'ja');
+    if (list.length) {
+      const voice = preferredVoice(list, id, 'ja');
+      return { voice, tag: voice.lang, rate: P.webRate, pitch: pitchFor(P, voice), lang: 'ja' };
     }
     // no Japanese voice in this browser: the English translation, with an English voice that suits the character
-    return Object.assign(englishFor(P), { fallback: true });
+    return { ...englishFor(original, 'ja'), fallback: true };
   }
   function sentences(text) {
     // split after 。！？!? (and . followed by a space), keep the punctuation, glue short pieces to the next one.
@@ -177,7 +212,7 @@ const TTS = (function () {
     coeiroink: { label: 'COEIROINK', base: 'http://127.0.0.1:50032', list: '/v1/speakers' },
   };
   const ENGINE_KEY = 'sado.engines';
-  // The static upload uses browser narration and never probes a visitor's PC.
+  // The static upload never probes a visitor's PC.
   const publicBuild = document.documentElement?.dataset?.publicBuild === 'true';
   function storedEnabled() {
     if (publicBuild) return false;
@@ -276,11 +311,9 @@ const TTS = (function () {
     const st = (P.styleName && sp.styles.find((x) => sn(x) === P.styleName)) || sp.styles[0];
     return { name: nm(sp), uuid: sp.speaker_uuid || sp.speakerUuid, style: sn(st), id: st.id != null ? st.id : st.styleId };
   }
-  // how a character speaks right now: { engine, label, speaker, reason }
-  function route(t) {
-    if (language === 'en') return { engine: 'browser', label: 'English browser voice', reason: '' };
-    const T = speakerOf(typeof t === 'string' ? (typeof TEACHERS !== 'undefined' && TEACHERS[t]) || { id: t } : t) || {};
-    const P = profileOf(T);
+  function liveRoute(T) {
+    if (languageFor(T) === 'en') return { engine: 'browser', label: 'English browser voice', reason: '' };
+    const P = narrationProfile(T);
     if (P.engine === 'voicevox' || P.engine === 'coeiroink') {
       const S = status[P.engine],
         label = ENGINES[P.engine].label;
@@ -291,6 +324,17 @@ const TTS = (function () {
       return { engine: P.engine, label, speaker: sp, reason: '' };
     }
     return { engine: 'browser', label: 'browser voice', reason: P.engineName ? P.engineName + ' cannot be reached from a web page' : '' };
+  }
+  // A manually selected browser voice takes precedence over Automatic.
+  function route(t) {
+    const T = speakerOf(typeof t === 'string' ? (typeof TEACHERS !== 'undefined' && TEACHERS[t]) || { id: t } : t) || {};
+    const chosen = chosenName(T.id);
+    if (chosen && plan(T).voice?.name === chosen) return { engine: 'browser', label: 'browser voice', reason: '' };
+    if (canPlayAudio && T.id === 'shizue') {
+      const { label, speaker, clips } = shizueAudio[languageFor(T)];
+      if (Object.keys(clips).length) return { engine: 'recorded', label, speaker, clips };
+    }
+    return liveRoute(T);
   }
   const creditFor = (t) => {
     const r = route(t);
@@ -432,11 +476,10 @@ const TTS = (function () {
       } catch (e) {}
     endJob(j, 'cancelled');
   }
-  function playBlob(blob, j) {
+  function playAudio(src, j, release = () => {}) {
     // resolves 'done' when the sound has played, 'cancelled' when a newer line stopped it; rejects when it cannot play
     return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(blob),
-        a = new Audio(url);
+      const a = new Audio(src);
       let settled = false;
       const fin = (how, err) => {
         if (settled) return;
@@ -444,7 +487,7 @@ const TTS = (function () {
         if (audio === a) audio = null;
         if (audioDone === done) audioDone = null;
         chunkEnd(j);
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        release();
         if (err) reject(err);
         else resolve(how);
       };
@@ -457,6 +500,10 @@ const TTS = (function () {
       const pr = a.play();
       if (pr && pr.catch) pr.catch((e) => fin(null, e));
     });
+  }
+  function playBlob(blob, j) {
+    const src = URL.createObjectURL(blob);
+    return playAudio(src, j, () => setTimeout(() => URL.revokeObjectURL(src), 1000));
   }
   function webQueue(chunks, o, j) {
     // chunks are spoken one after the other by the browser's own queue; a newer call (gen) silences the older ones
@@ -514,6 +561,11 @@ const TTS = (function () {
     };
     next();
   }
+  function recordedClip(r, unit, lang) {
+    if (r.engine !== 'recorded') return '';
+    const text = lang === 'ja' ? unit.yomi || unit.ja : unit.en;
+    return Object.hasOwn(r.clips, text) ? r.clips[text] : '';
+  }
   // the teacher says a unit (English string, or {ja, en, yomi}); opts.force speaks even when the voice is off (sample
   // button); opts.teacher picks the speaker; opts.mouth === false keeps the host's mouth still; opts.onStart(id) and
   // opts.onEnd(reason, id) report when the line is really heard and when it has finished ('done') or was cut off
@@ -543,7 +595,21 @@ const TTS = (function () {
         status.last = { id: T.id, engine: 'browser', speaker: o.voice ? o.voice.name : '', ok: true, error: '' };
         return webQueue(sentences(unit), o, j);
       }
-      const r = route(T);
+      let r = route(T);
+      const clip = recordedClip(r, unit, languageFor(T));
+      if (clip) {
+        status.last = { id: T.id, engine: r.engine, speaker: r.speaker.name, ok: true, error: '' };
+        return playAudio('data:audio/mpeg;base64,' + clip, j).then(
+          (how) => { if (how === 'done') endJob(j, 'done'); },
+          (e) => {
+            if (j !== job) return;
+            status.last = { id: T.id, engine: r.engine, speaker: r.speaker.name, ok: false, error: String(e) };
+            emit();
+            webQueue(sentences((o.lang === 'ja' ? unit.yomi || unit.ja : unit.en) || ''), o, j);
+          }
+        );
+      }
+      if (r.engine === 'recorded') r = liveRoute(T);
       if (r.engine !== 'browser' && (unit.yomi || unit.ja)) {
         status.credit = creditFor(T);
         // yomi: the Japanese with the kanji an engine might misread already written in kana
@@ -566,9 +632,12 @@ const TTS = (function () {
   function prefetch(unit, opts) {
     try {
       const T0 = (opts && opts.teacher) || (unit && TEACHERS[unit.speaker]) || (typeof TEACHER !== 'undefined' ? TEACHER : null),
-        T = speakerOf(T0) || T0,
-        r = T && route(T);
-      if (!r || r.engine === 'browser' || !unit || typeof unit === 'string') return;
+        T = speakerOf(T0) || T0;
+      if (!T || !unit || typeof unit === 'string') return;
+      let r = route(T);
+      if (recordedClip(r, unit, languageFor(T))) return;
+      if (r.engine === 'recorded') r = liveRoute(T);
+      if (r.engine === 'browser') return;
       sentences(unit.yomi || unit.ja).forEach((c) => synth(r, c).catch(() => {}));
     } catch (e) {}
   }
@@ -625,7 +694,7 @@ const TTS = (function () {
       cr = $('engineCredit');
     if (use) use.checked = status.enabled;
     if (st) {
-      st.textContent = status.enabled ? 'VOICEVOX: ' + stateText(status.voicevox) + ' · COEIROINK: ' + stateText(status.coeiroink) : "Off: the browser's own voices are used.";
+      st.textContent = status.enabled ? 'VOICEVOX: ' + stateText(status.voicevox) + ' · COEIROINK: ' + stateText(status.coeiroink) : 'Local voice engines are off.';
       st.dataset.state = !status.enabled ? 'off' : status.voicevox.state === 'connected' || status.coeiroink.state === 'connected' ? 'ok' : status.voicevox.state === 'checking' || status.coeiroink.state === 'checking' ? 'busy' : 'bad';
     }
     const id = status.current || (typeof TEACHER !== 'undefined' && TEACHER ? (speakerOf(TEACHER) || TEACHER).id : null);
@@ -656,7 +725,7 @@ const TTS = (function () {
     renderPanel();
   }
   function setLanguage(value) {
-    const next = value === 'en' ? 'en' : 'original';
+    const next = value === 'en' || value === 'ja' ? value : 'original';
     if (language === next) return;
     cancel();
     language = next;
@@ -714,7 +783,7 @@ const TTS = (function () {
 
   return {
     get ok() {
-      return webOk || (language !== 'en' && status.enabled && (status.voicevox.state === 'connected' || status.coeiroink.state === 'connected'));
+      return webOk || canPlayAudio || (language !== 'en' && status.enabled && (status.voicevox.state === 'connected' || status.coeiroink.state === 'connected'));
     },
     on: false,
     say,
@@ -723,6 +792,7 @@ const TTS = (function () {
     plan,
     voicesFor,
     get language() { return language; },
+    languageFor,
     setLanguage,
     ranked,
     chosenName,

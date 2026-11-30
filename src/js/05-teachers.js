@@ -1,6 +1,6 @@
 // ---------- teachers: who hosts the lesson ----------
 // Each teacher brings a portrait (whose face becomes the avatar's face), a body style, a voice and a way of speaking.
-// Shizue has an English script; Ifu has a Japanese script with an English translation.
+// Both instructors have English and Japanese scripts. Shizue defaults to English and Ifu to Japanese.
 // The asset tokens become `null` when a file is missing at build
 // time (tools/build.js), so every lookup below falls back: shizue's art, the English lines, or a built-in placeholder.
 const parseJSON = (s) => {
@@ -30,9 +30,9 @@ const TEACHERS = {
     art: SHIZUE_ART,
     fukusa: '#b03a4a', // the red-orange silk she has always used (women's colour)
     // English, a woman's voice if the browser has one (she is a woman)
-    voice: { lang: 'en', tag: 'en-GB', rate: 0.92, pitch: 1, hint: /female|samantha|karen|moira|tessa|serena|sonia|libby|hazel|susan|zira|aria|jenny|kate|martha|fiona/i },
+    voice: { lang: 'en', tag: 'en-GB', rate: 0.9, pitch: 0.96, hint: /female|samantha|karen|moira|tessa|serena|sonia|libby|hazel|susan|zira|aria|jenny|kate|martha|fiona/i },
     alt: 'Portrait of Shizue-sensei: a woman of about seventy with silver hair, in a kimono',
-    intro: 'Shizue-sensei has practised Urasenke tea for more than forty years. She will make a bowl of usucha, thin tea, in eight short steps and explain each one in English. At the end, you whisk a bowl yourself.',
+    intro: 'Shizue-sensei has practised Urasenke tea for more than forty years. She will make a bowl of usucha, thin tea, in nine steps and explain each one in English. At the end, you whisk a bowl yourself.',
     voiceLabel: 'Read the explanations aloud (English voice)',
     headDesc: 'The tea master, teishu. Today Shizue-sensei explains everything in English.',
     card: {
@@ -60,7 +60,7 @@ const TEACHERS = {
     // Japanese; a man's voice if there is one, otherwise a lower pitch (see 06-tts). Speaks the `yomi` text.
     voice: { lang: 'ja', tag: 'ja-JP', rate: 0.95, pitch: 0.85, hint: /keita|ichiro|daichi|naoki|otoya|hattori|male|男性/i },
     alt: 'Urone If: a chimera born of data, in a brown hat with a dark feather, a brown beak mask with a brass lens, cream fur, a maroon scarf, a ragged dark cape and a brown kimono whose sleeves end in wing feathers (fan-made model based on the official design)',
-    intro: 'Urone If, a curious creature made of data, is playing the tea teacher today. He will make a bowl of usucha, thin tea, in eight short steps and explain each one in Japanese, with English subtitles. At the end, you whisk a bowl yourself.',
+    intro: 'Urone If, a curious creature made of data, is playing the tea teacher today. He will make a bowl of usucha, thin tea, in nine steps and explain each one in Japanese, with English subtitles. At the end, you whisk a bowl yourself.',
     voiceLabel: 'Read the explanations aloud (Japanese voice, English subtitles)',
     headDesc: 'The tea master, teishu. Today Urone If plays the teacher and explains everything in Japanese, with English subtitles.',
     credit: '虚音イフ © its creator (UTAU / COEIROINK character). 3D look based on the official design; a fan-made model.',
@@ -69,6 +69,7 @@ const TEACHERS = {
     script: parseJSON(/*@TEXT:src/data/ifu-script.json@*/),
   },
 };
+TEACHERS.shizue.greeting = TEACHERS.shizue.script?.greeting || TEACHERS.shizue.greeting;
 {
   // the card and the greeting come from his script; a small placeholder keeps the page whole until it exists
   const T = TEACHERS.ifu,

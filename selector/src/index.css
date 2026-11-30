@@ -17,7 +17,7 @@
   isolation: isolate;
   z-index: 0;
   box-sizing: border-box;
-  max-width: 1240px;
+  max-width: 52rem;
   margin: 0 auto;
   padding: 18px 24px 24px;
   color: var(--ink);
@@ -65,7 +65,8 @@
 #sado-selector .ss-header {
   position: relative;
   z-index: 2;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
+  text-align: center;
 }
 #sado-selector .ss-kicker {
   font-size: 11px;
@@ -82,12 +83,13 @@
   line-height: 1.05;
   letter-spacing: -0.01em;
   transform: skewX(-8deg);
-  transform-origin: left bottom;
+  transform-origin: center bottom;
   background: linear-gradient(transparent 70%, rgba(217, 178, 124, 0.35) 70%, rgba(217, 178, 124, 0.35) 92%, transparent 92%);
-  padding-right: 10px;
+  padding-inline: 8px;
 }
 #sado-selector .ss-sub {
   max-width: 68ch;
+  margin-inline: auto;
   color: var(--muted);
   font-size: 13px;
 }
@@ -95,14 +97,16 @@
 /* ---------- layout ---------- */
 #sado-selector .ss-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
 #sado-selector .ss-grid {
   display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 20px);
+}
+#sado-selector .ss-selection-only {
+  max-width: 46rem;
 }
 
 /* ---------- card ---------- */
@@ -110,7 +114,7 @@
    its background (z 0) sits below the shared canvas (z 1) and its name band (z 2) above it */
 #sado-selector .ss-card {
   position: relative;
-  height: 214px;
+  height: clamp(182px, 32vw, 246px);
   cursor: pointer;
   outline: none;
   -webkit-tap-highlight-color: transparent;
@@ -370,8 +374,7 @@
 
 /* ---------- detail panel ---------- */
 #sado-selector .ss-detail {
-  position: sticky;
-  top: 12px;
+  position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -519,13 +522,6 @@
 #sado-selector .ss-btn-enter {
   background: #d9b27c;
 }
-/* where the dossier sits under the grid, the page's own "Enter the tea room" button follows right after it */
-@media (max-width: 1080px) {
-  #sado-selector .ss-btn-enter {
-    display: none;
-  }
-}
-
 /* ---------- footer ---------- */
 #sado-selector .ss-footer {
   position: relative;
@@ -550,28 +546,11 @@
 }
 
 /* ---------- responsive ---------- */
-@media (max-width: 1080px) {
-  #sado-selector .ss-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  #sado-selector .ss-detail {
-    position: relative;
-    top: 0;
-  }
-}
 @media (max-width: 700px) {
   #sado-selector .ss-root {
     padding: 14px 16px 20px;
     --slant: 20px;
   }
-  #sado-selector .ss-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 2px;
-  }
-  #sado-selector .ss-card {
-    height: 204px;
-  }
-  /* 'KOTONOHA' must not run under the engine tag on a phone-width card */
   #sado-selector .ss-name-small {
     font-size: 8.5px;
     letter-spacing: 0.1em;

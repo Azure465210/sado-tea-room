@@ -18,7 +18,8 @@ const path = require('path'), fs = require('fs');
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await p.goto('file://' + path.resolve(html) + '#teacher=' + teacher);
   await p.waitForTimeout(800);
-  await p.click('#start').catch(() => {});
+  await p.click('#introContinue');
+  await p.click('#start');
   const res = await p.evaluate(({ motion, dt }) => {
     const S = window.__sado; S.setMotion(motion);
     const out = [];

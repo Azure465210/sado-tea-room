@@ -29,10 +29,13 @@ export interface InstructorSelectProps {
   /** Optional ordering preference. Every instructor stays available. */
   preferredGender?: Gender | null;
   heading?: string;
+  /** Hide the profile and credits when the host presents them on another screen. */
+  showDetails?: boolean;
 }
 
 export function InstructorSelect({
-  characters = CHARACTERS, currentId, currentSeq, onChoose, speak, onEnter, enterLabel, preferredGender, heading = 'Choose your instructor',
+  characters = CHARACTERS, currentId, currentSeq, onChoose, speak, onEnter, enterLabel, preferredGender,
+  heading = 'Choose your instructor', showDetails = true,
 }: InstructorSelectProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -186,15 +189,15 @@ export function InstructorSelect({
   const tabbableId = shown.some((c) => c.id === selectedId) ? selectedId : shown[0] && shown[0].id;
 
   return (
-    <div ref={rootRef} className={'ss-root' + (reducedMotion ? ' is-still' : '')}>
+    <div ref={rootRef} className={'ss-root' + (showDetails ? '' : ' ss-selection-only') + (reducedMotion ? ' is-still' : '')}>
       <header className="ss-header">
-        <div className="ss-kicker" aria-hidden="true">
-          <span lang="ja">講師選択</span> · Instructor select
-        </div>
+        {showDetails ? (
+          <div className="ss-kicker" aria-hidden="true">
+            <span lang="ja">講師選択</span> · Instructor select
+          </div>
+        ) : null}
         <h2 className="ss-title">{heading}</h2>
-        <p className="ss-sub">
-          Choose Shizue-sensei or Urone If to perform the tea ceremony and guide you through each step.
-        </p>
+        {showDetails ? <p className="ss-sub">Choose an instructor to perform the tea ceremony and guide you through each step.</p> : null}
       </header>
 
       <div className="ss-layout">
@@ -216,22 +219,24 @@ export function InstructorSelect({
             ))}
           </div>
         </div>
-        <DetailPanel
-          character={selected}
-          talking={talkingId === selected.id}
-          canSpeak={!!speak}
-          onSpeak={() => doSpeak(selected, true)}
-          onEnter={onEnter}
-          enterLabel={enterLabel}
-        />
+        {showDetails ? (
+          <DetailPanel
+            character={selected}
+            talking={talkingId === selected.id}
+            canSpeak={!!speak}
+            onSpeak={() => doSpeak(selected, true)}
+            onEnter={onEnter}
+            enterLabel={enterLabel}
+          />
+        ) : null}
       </div>
 
-      <footer className="ss-footer">
-        <p>{GENERAL_CREDIT}</p>
-        <p>
-          Voice credit when using the local COEIROINK engine: <span lang="ja">COEIROINK:虚音イフ</span>.
-        </p>
-      </footer>
+      {showDetails ? (
+        <footer className="ss-footer">
+          <p>{GENERAL_CREDIT}</p>
+          <p>Voice credit when using the local COEIROINK engine: <span lang="ja">COEIROINK:虚音イフ</span>.</p>
+        </footer>
+      ) : null}
 
       {use3d ? <SharedCanvas rootRef={rootRef} active={visible} /> : null}
     </div>

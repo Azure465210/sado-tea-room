@@ -15,6 +15,8 @@ export interface MountSelectorOptions {
   /** an "Enter" button in the dossier; enterLabel is read at each render (a string or a function returning one) */
   onEnter?: () => void;
   enterLabel?: string | (() => string);
+  /** Set to false if the host presents the instructor's details separately. */
+  showDetails?: boolean;
 }
 export interface SelectorHandle {
   setCurrent: (id: string) => void;
@@ -62,6 +64,7 @@ function mountSelector(el: HTMLElement, opts: MountSelectorOptions = {}): Select
         speak={speak}
         onEnter={opts.onEnter}
         enterLabel={label()}
+        showDetails={opts.showDetails}
       />,
     );
   render();
