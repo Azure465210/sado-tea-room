@@ -146,6 +146,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 .voicebox{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
 .vsel{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted);min-width:0;max-width:100%}
 .vsel select{font:inherit;color:var(--ink);background:var(--panel-solid);border:1px solid var(--line);border-radius:8px;padding:4px 6px;max-width:min(260px,60vw)}
+.vvol{margin-top:10px}
+.vvol input{flex:1 1 auto;min-width:0;max-width:200px;accent-color:var(--matcha)}
+.vvol output{min-width:3.2em;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
 .sub .en2{font-size:.84rem;line-height:1.35;color:var(--muted)}
 .sub .en2[hidden]{display:none}
 .q .a .a-en{color:var(--muted);font-size:.8rem;margin-top:4px}
@@ -274,6 +277,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="tbtn" id="guestToggle">Guest</button>
   </div>
   <label class="vsel">Narration language <select id="lessonLanguage"><option value="original">Character default</option><option value="en">English</option><option value="ja">日本語 · Japanese</option></select></label>
+  <div class="vsel vvol"><label for="voiceVolume">Voice volume</label><input type="range" id="voiceVolume" min="50" max="200" step="10" value="100"><output id="voiceVolumeOut" for="voiceVolume">100%</output></div>
   <h3>Key poses</h3>
 <div id="poses" class="ui" aria-label="Pose pictures of this step" hidden></div>
 </section>

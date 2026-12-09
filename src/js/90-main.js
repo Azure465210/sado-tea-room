@@ -51,8 +51,9 @@ function advance(dt) {
         u = tl[lineIdx][1]; // the teacher's words, at the times written in STEPS
       showLine(u);
       speak(u);
-      // a PC engine (VOICEVOX / COEIROINK) makes the next line while this one plays, so it starts on time (06-tts cache)
-      if (voiceOn && TTS.prefetch && tl[lineIdx + 1]) TTS.prefetch(tl[lineIdx + 1][1]);
+      // the next two lines are got ready while this one plays, so they start on time: a recording is decoded, a PC engine
+      // (VOICEVOX / COEIROINK) makes the audio (06-tts caches)
+      if (voiceOn && TTS.prefetch) for (const k of [1, 2]) if (tl[lineIdx + k]) TTS.prefetch(tl[lineIdx + k][1]);
       lineTalk(u);
       lineIdx++;
     }

@@ -22,3 +22,18 @@ document.addEventListener('pointerdown',e=>{
 });
 for(const id of ['teacherBtn','guestToggle']) document.getElementById(id).addEventListener('click',()=>closeSettings(false));
 // Keep focus on the selected control while trying camera/audio settings.
+
+// Voice volume: 06-tts keeps it (remembered in this browser) and applies it to recordings and engine audio, and to browser
+// voices up to 100 %. Clips are already levelled to the same loudness; this is the overall level for the room's speakers.
+const voiceVolume = document.getElementById('voiceVolume'),
+  voiceVolumeOut = document.getElementById('voiceVolumeOut');
+function showVoiceVolume() {
+  const pc = Math.round(TTS.volume * 100);
+  voiceVolume.value = String(pc);
+  voiceVolumeOut.textContent = pc + '%';
+}
+voiceVolume.addEventListener('input', () => {
+  TTS.setVolume(Number(voiceVolume.value) / 100);
+  showVoiceVolume();
+});
+showVoiceVolume();

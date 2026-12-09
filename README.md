@@ -6,6 +6,8 @@ Choose **Shizue-sensei** or **Urone If** and press **Next** to open the introduc
 
 Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEVOX:冥鳴ひまり recordings in Japanese. Choose **Automatic** to hear them. Browser voices are also available from the Voice menu.
 
+Recordings play through a single Web Audio output. It stays awake while the voice is on, so Bluetooth, HDMI and projector speakers do not cut off the start of each line. Every clip is played at the same speech loudness. **Voice volume** in Settings sets the overall level (50–200 %).
+
 - **Finished page:** `dist/sado-tea-room.html` is a single HTML file. Open it in Chrome or Edge.
 - **Instructor choice:** **Shizue-sensei**, the tea room's original host, or **Urone If (虚音イフ)**. The selected instructor performs the ceremony as a full-body 3D avatar and narrates the lesson.
 - **The lesson:** 9 steps (greet → purify → … → serve), pose pictures, a Q&A drawer, tap-a-utensil names, and a guest part
@@ -32,7 +34,7 @@ Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEV
 - **`00-setup.js`:** renderer, scene, lights, cameras. The stage is mirrored (`MIRROR`) so the kettle is on the host's left.
 - **`05-teachers.js`:** `TEACHERS`, `TEACHER`, and the helpers `teacherLines(i)`,
   `teacherQs(i)`, `teacherSays(key, k, fallback)`. The choice comes from `#teacher=<id>`, then localStorage `sado.teacher`.
-- **`06-tts.js`:** Shizue's bilingual recordings, browser Web Speech, and optional local voice engines. Includes voice profiles, the sentence queue, `yomi` text, and engine status.
+- **`06-tts.js`:** Shizue's bilingual recordings, browser Web Speech, and optional local voice engines. Includes voice profiles, the sentence queue, `yomi` text, and engine status. It also runs the narration output: one AudioContext, a keep-alive while the voice is on, clips decoded ahead and levelled, and the Voice volume.
 - **`20-rig.js`, `21-host.js`, `23-avatar.js`:**
   - **20-rig:** a human skeleton (158 cm, fixed bone lengths, 2-bone IK, automatic leaning, collision with the body, lap and utensils).
   - **21-host:** grip points on the utensils.
@@ -68,6 +70,9 @@ node tools/flow-test.js dist/sado-tea-room.html --teacher shizue      # full cli
 ```
 ```bash
 node tools/flow-test.js dist/sado-tea-room.html --teacher ifu
+```
+```bash
+node tools/audio-probe.js dist/sado-tea-room.html --lang en,ja      # narration output with the voice on: one AudioContext, keep-alive, one source per line
 ```
 ```bash
 node tools/audit.js dist/sado-tea-room.html --teacher ifu            # bone lengths constant, reach shortfall 0.0 cm

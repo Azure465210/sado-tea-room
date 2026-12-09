@@ -173,6 +173,7 @@ function loadStep(i) {
     ui.qs.appendChild(dq);
   }
   TTS.cancel();
+  if (voiceOn) teacherLines(step).slice(0, 2).forEach((line) => TTS.prefetch(line[1]));
   if (s.interactive) {
     setPhase(0);
   }
@@ -202,6 +203,7 @@ document.getElementById('endAgain').addEventListener('click', () => {
 document.getElementById('endWhisk').addEventListener('click', () => loadStep(STEPS.length - 1));
 const voiceBtn = document.getElementById('voice');
 function setVoice(on) {
+  if (on) TTS.wake(); // inside the click: browsers start audio output only from a user gesture
   voiceOn = TTS.on = on && TTS.ok;
   voiceBtn.setAttribute('aria-pressed', String(voiceOn));
   voiceBtn.textContent = 'Voice: ' + (voiceOn ? 'on' : 'off');
@@ -286,6 +288,7 @@ function buildSelector() {
 introHear.addEventListener('click', () => {
   if (introHear.getAttribute('aria-pressed') === 'true') return TTS.cancel();
   const teacher = TEACHERS[intro.pick];
+  TTS.wake();
   introHear.setAttribute('aria-pressed', 'true');
   introHear.textContent = 'Stop greeting';
   TTS.say(teacher.greeting, { force: true, teacher, mouth: false, onEnd() {
@@ -363,6 +366,7 @@ for (const control of languageControls) {
     syncLanguage();
     updateVoiceCopy();
     fillVoicePick();
+    if (!introGuide.hidden) warmGreeting();
     showLine(displayedLine);
     if (intro.el.hidden && voiceOn && playing && displayedLine) {
       speak(displayedLine);
@@ -387,7 +391,19 @@ function showIntroStage(guide, moveFocus = true) {
   if (guide) introGuideTitle.focus({ preventScroll: true });
   else focusInstructor();
 }
-document.getElementById('introContinue').addEventListener('click', () => showIntroStage(true));
+// the voice checkbox and Next are user gestures: the audio output is made (and kept awake while the voice is meant to be
+// on) here, and the greeting is decoded, so "Hear the greeting" and the first line start clean
+const voiceStart = document.getElementById('voiceStart');
+function warmGreeting() {
+  const teacher = TEACHERS[intro.pick];
+  TTS.prefetch(teacher.greeting, { teacher });
+}
+voiceStart.addEventListener('change', () => TTS.wake(voiceStart.checked));
+document.getElementById('introContinue').addEventListener('click', () => {
+  TTS.wake(voiceStart.checked);
+  showIntroStage(true);
+  warmGreeting();
+});
 document.getElementById('introBack').addEventListener('click', () => {
   TTS.cancel();
   showIntroStage(false);
@@ -396,7 +412,7 @@ function openIntro() {
   document.getElementById('start').textContent = intro.entered ? 'Back to the tea room' : 'Enter the tea room';
   if (!intro.built) buildSelector();
   pickTeacher(TEACHER.id);
-  if (intro.entered) document.getElementById('voiceStart').checked = voiceOn; // keep the header's Voice setting
+  if (intro.entered) voiceStart.checked = voiceOn; // keep the header's Voice setting
   intro.el.hidden = false;
   setBehind(true);
   paused = intro.entered; // the lesson waits behind the page
@@ -442,7 +458,7 @@ document.getElementById('start').addEventListener('click', () => {
   if (introGuide.hidden) return;
   intro.el.hidden = true;
   setBehind(false);
-  setVoice(document.getElementById('voiceStart').checked); // this click is the gesture browsers need before they will speak
+  setVoice(voiceStart.checked); // this click is the gesture browsers need before they will speak (setVoice wakes the output)
   paused = false;
   const changed = setTeacher(intro.pick);
   try { history.replaceState(null, '', '#' + new URLSearchParams({ teacher: TEACHER.id })); } catch (e) {}
