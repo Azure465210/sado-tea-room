@@ -5,11 +5,15 @@
 // for the given time (pressing Next at the end of a step) and logs: how many AudioContexts were made and their state, whether
 // the keep-alive was running between lines, buffer sources started per line and the delay from the line's cue to its
 // first sample, overlapping sources, decode-ahead hits, levelling gains, HTMLAudio / Web Speech fallbacks and console errors.
+// It then cuts a playing line with Repeat and measures the fade-out on the real output signal (an AudioWorklet tap in front
+// of the destination; the line's clip is swapped for a steady 440 Hz tone at the same level so the decay can be measured):
+// the level must take at least 20 ms to fall below 10 %, with no one-sample step larger than the tone's own slope.
 // Chromium runs with --autoplay-policy=no-user-gesture-required unless --gesture-policy is given (then only the clicks start
 // audio, as in a normal browser). Exit code 2 when a check fails.
 // --steps instead runs the scene clock at real-time pace, presses Next as soon as each step's first line has started (all 9
 // steps), then goes through the guest part (fan, sweet, whisking with the arrow keys, every Drink button), and reports for
-// each step's first line and each guest-part line whether its recording was already decoded when it was due.
+// each step's first line and each guest-part line whether its recording was already decoded when it was due. In step 3 it
+// also taps a pose picture and checks the line due after the jump.
 const { chromium } = require('playwright');
 const path = require('path');
 const argv = process.argv.slice(2);
@@ -26,17 +30,72 @@ const stepsMode = argv.includes('--steps');
 
 // runs in the page before its own scripts: counts contexts and records every source start/stop on the audio clock
 const instrument = () => {
-  const P = (window.__probe = { contexts: 0, ctx: null, sources: [], constants: [], html: 0, speech: 0, says: [] });
+  const P = (window.__probe = { contexts: 0, ctx: null, sources: [], constants: [], html: 0, speech: 0, says: [], tone: false });
   const AC = window.AudioContext;
   if (AC) {
+    // the last 2 s of what reaches the speakers, for the fade check
+    const TAP = `class ProbeTap extends AudioWorkletProcessor {
+      constructor() { super(); this.n = Math.round(sampleRate * 2); this.ring = new Float32Array(this.n); this.w = 0; this.end = 0;
+        this.port.onmessage = () => { const o = new Float32Array(this.n); o.set(this.ring.subarray(this.w)); o.set(this.ring.subarray(0, this.w), this.n - this.w); this.port.postMessage({ end: this.end, data: o }); }; }
+      process(inputs) { const c = inputs[0] && inputs[0][0]; for (let i = 0; i < 128; i++) { this.ring[this.w] = c ? c[i] : 0; this.w = (this.w + 1) % this.n; } this.end = currentFrame + 128; return true; }
+    }
+    registerProcessor('probe-tap', ProbeTap);`;
+    const realDestination = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'destination').get;
     window.AudioContext = class extends AC {
       constructor(...a) {
         super(...a);
         P.contexts++;
         P.ctx = this;
         P.latencyHint = a[0] && a[0].latencyHint;
+        // the page's destination is a unity-gain bus that feeds both the real output and the tap
+        const dest = realDestination.call(this),
+          bus = this.createGain();
+        bus.connect(dest);
+        this.__bus = bus;
+        P.tapReady = this.audioWorklet
+          .addModule('data:text/javascript;charset=utf-8,' + encodeURIComponent(TAP))
+          .then(() => {
+            const tap = new AudioWorkletNode(this, 'probe-tap', { outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit' }),
+              mute = this.createGain();
+            mute.gain.value = 0;
+            bus.connect(tap);
+            tap.connect(mute);
+            mute.connect(dest);
+            P.tapDump = () =>
+              new Promise((resolve) => {
+                tap.port.onmessage = (e) => resolve(e.data);
+                tap.port.postMessage('dump');
+              });
+            return true;
+          })
+          .catch((e) => String(e));
+      }
+      get destination() {
+        return this.__bus || realDestination.call(this);
       }
     };
+    // with P.tone set, a clip's buffer is swapped for a steady 440 Hz tone of the same length and speech level
+    const bufferProp = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, 'buffer');
+    Object.defineProperty(AudioBufferSourceNode.prototype, 'buffer', {
+      configurable: true,
+      get() {
+        return bufferProp.get.call(this);
+      },
+      set(b) {
+        if (P.tone && b && b.duration > 0.5) {
+          const d = b.getChannelData(0);
+          let ss = 0, n = 0;
+          for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.01) (ss += d[i] * d[i]), n++;
+          const amp = Math.sqrt(2 * (n ? ss / n : 0.01)),
+            t = new AudioBuffer({ numberOfChannels: 1, length: b.length, sampleRate: b.sampleRate }),
+            y = t.getChannelData(0);
+          for (let i = 0; i < y.length; i++) y[i] = amp * Math.sin((2 * Math.PI * 440 * i) / b.sampleRate);
+          P.toneSources = (P.toneSources || 0) + 1;
+          b = t;
+        }
+        bufferProp.set.call(this, b);
+      },
+    });
     const B = AudioBufferSourceNode.prototype,
       start = B.start,
       stop = B.stop;
@@ -135,6 +194,8 @@ async function run(browser, lang) {
       nexts++;
     } else await p.evaluate(() => window.__sado.tick(0.25)); // a little faster than the software-drawn frames alone
   }
+  // fade on cancel, on the real output: Repeat starts the step again, its first line plays (as a tone), Repeat cuts it
+  const fade = await fadeCheck(p);
   // the controls: Voice volume, Voice off and on, the page hidden and shown again
   const out = () => p.evaluate(() => {
     const d = window.__sado.tts.audioDebug();
@@ -202,10 +263,19 @@ async function run(browser, lang) {
   say(`HTMLAudio plays: ${P.html} | Web Speech utterances: ${P.speech} | Web Audio fallbacks: ${d.stats.fallbacks} | cancelled with a fade: ${d.stats.cancelled}${d.lastError ? ' | last error: ' + d.lastError : ''}`);
   const audioWarnings = warnings.filter((w) => /audio|autoplay|speech/i.test(w));
   say(`audio console warnings: ${audioWarnings.length}${audioWarnings.length ? ' ' + JSON.stringify(audioWarnings.slice(0, 3)) : ''} (other warnings: ${warnings.length - audioWarnings.length})`);
+  say(
+    fade.error
+      ? `fade on cancel (real output): not measured: ${fade.error}`
+      : `fade on cancel (real output, Repeat mid-line): level before ${fade.pre.toFixed(3)} | below 10 % after ${fade.fadeMs} ms, 50 % at ${fade.halfMs} ms | largest 1-sample step after the cut ${fade.stepAfter.toFixed(4)} vs the tone's own ${fade.stepPre.toFixed(4)} | 2 ms envelope: ${fade.env.join(' ')}`
+  );
   say(`controls: Voice volume ${controls.volume[2]} (TTS.volume ${controls.volume[0]}, saved "${controls.volume[1]}") | Voice off → ${controls.off} | Voice on → ${controls.on} | page hidden → ${controls.hidden} | shown again → ${controls.visible}`);
   say('ERRORS', JSON.stringify(errors));
   const fails = [];
-  if (controls.volume[0] !== 1.5 || controls.volume[1] !== '1.5') fails.push('Voice volume not applied or not saved');
+  if (routeNow === 'recorded') {
+    if (fade.error) fails.push('fade on cancel not measured');
+    else if (fade.fadeMs < 20 || fade.fadeMs > 60 || fade.stepAfter > 1.25 * fade.stepPre + 1e-4) fails.push('a cut line does not fade out over 20–60 ms (click)');
+  }
+  if (controls.volume[0] !== 1.5 || controls.volume[1] !== '1.5' || controls.volume[2] !== 'Louder') fails.push('Voice volume not applied or not saved');
   if (controls.off !== 'keep-alive off, suspended' || controls.hidden !== 'keep-alive off, suspended') fails.push('output not put to sleep with the voice off or the page hidden');
   if (controls.on !== 'keep-alive on, running' || controls.visible !== 'keep-alive on, running') fails.push('output not woken again');
   if (P.contexts !== 1) fails.push('expected exactly one AudioContext');
@@ -219,6 +289,66 @@ async function run(browser, lang) {
   if (!P.says.length) fails.push('no lines were said');
   say(fails.length ? 'FAIL: ' + fails.join('; ') : 'OK');
   return fails.length;
+}
+
+// Repeat → the step's first line plays as a steady tone (P.tone) → Repeat again 0.3 s into it; then the output recorded by
+// the tap around the cancel: the level before, the time until the 1 ms peak envelope stays below 10 % (and 50 %), and the
+// largest one-sample step after the cut against the tone's own largest step before it
+async function fadeCheck(p) {
+  const ready = await p.evaluate(() => window.__probe.tapReady);
+  if (ready !== true) return { error: 'no AudioWorklet tap (' + ready + ')' };
+  await p.evaluate(() => {
+    window.__probe.tone = true;
+    window.__probe.toneSources = 0;
+  });
+  await p.click('#repeat');
+  let playing = false;
+  for (let k = 0; k < 120 && !playing; k++) {
+    await p.waitForTimeout(250);
+    playing = await p.evaluate(() => {
+      const P = window.__probe,
+        last = P.sources.filter((s) => !s.loop).at(-1);
+      return P.toneSources > 0 && window.__sado.tts.audioDebug().playing && !!last && P.ctx.currentTime > last.start + 0.3;
+    });
+    if (!playing) await p.evaluate(() => window.__sado.tick(0.25));
+  }
+  if (!playing) {
+    await p.evaluate(() => (window.__probe.tone = false));
+    return { error: 'no line played after Repeat' };
+  }
+  await p.click('#repeat'); // cuts the line (loadStep → TTS.cancel)
+  await p.evaluate(() => (window.__probe.tone = false));
+  await p.waitForTimeout(400);
+  return p.evaluate(async () => {
+    const P = window.__probe,
+      at = window.__sado.tts.audioDebug().cancelAt,
+      sr = P.ctx.sampleRate,
+      ms = Math.round(sr / 1000);
+    if (at == null) return { error: 'no cancel recorded' };
+    const { end, data } = await P.tapDump(),
+      i = Math.round(at * sr) - (end - data.length);
+    if (i < 30 * ms || i > data.length - 110 * ms) return { error: 'the cut is outside the recording' };
+    let pre = 0,
+      stepPre = 0,
+      stepAfter = 0;
+    for (let k = i - 20 * ms; k < i; k++) {
+      pre = Math.max(pre, Math.abs(data[k]));
+      stepPre = Math.max(stepPre, Math.abs(data[k] - data[k - 1]));
+    }
+    for (let k = i; k < i + 80 * ms; k++) stepAfter = Math.max(stepAfter, Math.abs(data[k] - data[k - 1]));
+    const env = (m, w = 1) => {
+      let e = 0;
+      for (let k = i + m * ms; k < i + (m + w) * ms; k++) e = Math.max(e, Math.abs(data[k]));
+      return e;
+    };
+    const below = (f) => {
+      for (let m = 99; m >= 0; m--) if (env(m) >= f * pre) return m + 1;
+      return 0;
+    };
+    const env2 = [];
+    for (let m = 0; m < 44; m += 2) env2.push(env(m, 2).toFixed(3));
+    return { pre, fadeMs: below(0.1), halfMs: below(0.5), stepPre, stepAfter, env: env2 };
+  });
 }
 
 // --steps: was each step's first line, and each guest-part line, decoded before it was due?
@@ -275,6 +405,16 @@ async function runSteps(browser, lang) {
     if (i) await p.click('#next');
     await waitSay(n);
     await collect(`step ${i + 1} first line`);
+    if (i === 2) {
+      // a jump within the step: pose picture 12 (30.2 s) makes line 4 (33 s) the next one, which the first line's own
+      // prefetch (the two lines after it) does not cover; it must have been decoded at the jump
+      const m = await saysNow();
+      await p.click('#settingsToggle'); // the pose pictures are in the settings panel
+      await p.click('#poses .pose:nth-child(12)');
+      await p.click('#settingsClose');
+      await waitSay(m);
+      await collect('step 3 after a pose picture');
+    }
   }
   // the guest part, at a person's pace
   const phase = () => p.evaluate(() => window.__sado.dbg().phase);

@@ -151,6 +151,7 @@ window.__sado = {
       t = time;
       lineIdx = STEPS[step].lines.filter((l) => l[0] < time).length;
       if (lineIdx) showLine(teacherLines(step)[lineIdx - 1][1]);
+      warmNext();
     }
   },
   // freeze the scene at an exact moment (for screenshots and checks)

@@ -42,6 +42,12 @@ function speak(text, ja) {
 function warmLine(u) {
   if (voiceOn && u) TTS.prefetch(u);
 }
+// after a jump within a step (a pose picture, __sado.go): the two lines due next, which the lines said so far did not get
+// ready (90-main prefetches the two lines after each line it says)
+function warmNext() {
+  const tl = teacherLines(step);
+  for (const k of [0, 1]) warmLine(tl[lineIdx + k]?.[1]);
+}
 // the first words a step says: its first two lines, or for the guest part its first instruction (70-guest setPhase)
 function firstWords(i) {
   const s = STEPS[i];

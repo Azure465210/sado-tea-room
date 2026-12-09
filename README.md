@@ -6,7 +6,9 @@ Choose **Shizue-sensei** or **Urone If** and press **Next** to open the introduc
 
 Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEVOX:冥鳴ひまり recordings in Japanese. Choose **Automatic** to hear them. Browser voices are also available from the Voice menu.
 
-Recordings play through a single Web Audio output. It stays awake while the voice is on, so Bluetooth, HDMI and projector speakers do not cut off the start of each line. Every clip is played at the same speech loudness. **Voice volume** in Settings sets the overall level (50–200 %).
+Recordings play through a single Web Audio output. It stays awake while the voice is on, so Bluetooth, HDMI and projector speakers do not cut off the start of each line. Every clip is played at the same speech loudness, and a line that is cut off (Next, Back, Repeat, a new line) fades out over 30 ms instead of clicking. **Voice volume** in Settings has four steps: **Quiet**, **Normal**, **Louder** and **Loudest**. Normal is already standard speech loudness (about −15 dBFS RMS). Above it the limiter keeps the voice clean, so Louder adds only about 2–3 dB and Loudest about 3–4.5 dB; for more, turn up the computer or the speakers. Browser voices do not go above Normal.
+
+On iPhone and iPad, iOS 16.4 and later play the narration in silent mode. Older versions mute Web Audio in silent mode, so there the page plays a silent sound alongside the narration, which lifts the mute (this has not been tested on a device). If the narration is still silent on an older iPhone or iPad, turn silent mode off.
 
 - **Finished page:** `dist/sado-tea-room.html` is a single HTML file. Open it in Chrome or Edge.
 - **Instructor choice:** **Shizue-sensei**, the tea room's original host, or **Urone If (虚音イフ)**. The selected instructor performs the ceremony as a full-body 3D avatar and narrates the lesson.
@@ -72,10 +74,10 @@ node tools/flow-test.js dist/sado-tea-room.html --teacher shizue      # full cli
 node tools/flow-test.js dist/sado-tea-room.html --teacher ifu
 ```
 ```bash
-node tools/audio-probe.js dist/sado-tea-room.html --lang en,ja      # narration output with the voice on: one AudioContext, keep-alive, one source per line
+node tools/audio-probe.js dist/sado-tea-room.html --lang en,ja      # narration output with the voice on: one AudioContext, keep-alive, one source per line, a cut line fades out (measured on the real output)
 ```
 ```bash
-node tools/audio-probe.js dist/sado-tea-room.html --steps            # every step's first line and the guest-part lines were decoded before they were due
+node tools/audio-probe.js dist/sado-tea-room.html --steps            # every step's first line, the line after a pose-picture jump and the guest-part lines were decoded before they were due
 ```
 ```bash
 node tools/audit.js dist/sado-tea-room.html --teacher ifu            # bone lengths constant, reach shortfall 0.0 cm

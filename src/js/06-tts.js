@@ -409,7 +409,8 @@ const TTS = (function () {
   //   levelled from its own samples to the same speech loudness (TARGET_DB), with its peak kept below PEAK_MAX:
   //     clip source → clip gain (level, 15 ms fade-in, 30 ms fade-out on cancel) → master gain (Voice volume) → limiter → output
   // Without Web Audio, or when a clip cannot be decoded or the output will not start, the old HTMLAudio path plays it,
-  // and the browser voice is the last resort.
+  // and the browser voice is the last resort. Once the output has failed to start, later lines go straight to that path
+  // (no 1.5 s wait each time) until the output is running again.
   const VOLUME_KEY = 'sado.voiceVolume',
     TARGET_DB = -18, // speech-active RMS of every clip, dBFS
     PEAK_MAX = Math.pow(10, -1 / 20), // −1 dBFS: the highest peak a levelled clip may reach at 100 %
@@ -427,7 +428,7 @@ const TTS = (function () {
     const v = parseFloat(localStorage.getItem(VOLUME_KEY));
     if (v >= 0.5 && v <= 2) volume = v;
   } catch (e) {}
-  const out = { ctx: null, master: null, keep: null, contexts: 0, primed: false, broken: false, suspendTimer: 0, decodeFails: 0, lastError: '', t0: 0 };
+  const out = { ctx: null, master: null, keep: null, contexts: 0, primed: false, broken: false, stalled: false, suspendTimer: 0, decodeFails: 0, lastError: '', t0: 0, cancelAt: null };
   const audioStats = { decoded: 0, prefetched: 0, hits: 0, pending: 0, misses: 0, sources: 0, fallbacks: 0, cancelled: 0 };
   const audioLog = [];
   const clockMs = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -435,9 +436,66 @@ const TTS = (function () {
   const jobActive = () => !!job && !job.ended;
   const usable = () => !!AC && !out.broken && out.decodeFails < 3;
   function playbackSession() {
-    // iOS: without this the ring/silent switch mutes Web Audio
+    // iOS 16.4 and later: without this the ring/silent switch mutes Web Audio
     try {
       if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback';
+    } catch (e) {}
+  }
+  // iPhone and iPad before iOS 16.4 have no navigator.audioSession, and there Web Audio obeys the ring/silent switch while
+  // a playing media element does not. A looped, silent <audio> started inside the same click as the output puts the page
+  // in the playback category, so the narration is heard in silent mode too. It runs and pauses with the keep-alive.
+  const needUnmute = (() => {
+    try {
+      const n = navigator,
+        ios = /iP(hone|od|ad)/.test(n.userAgent || '') || (n.platform === 'MacIntel' && n.maxTouchPoints > 1);
+      return ios && !n.audioSession && canPlayAudio;
+    } catch (e) {
+      return false;
+    }
+  })();
+  let unmuteEl = null;
+  function silentWav() {
+    // 0.5 s of 8 kHz, 8-bit mono silence (the sample value 128)
+    const n = 4000,
+      b = new Uint8Array(44 + n),
+      v = new DataView(b.buffer),
+      txt = (o, t) => {
+        for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i);
+      };
+    txt(0, 'RIFF');
+    v.setUint32(4, 36 + n, true);
+    txt(8, 'WAVEfmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true);
+    v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true);
+    v.setUint16(34, 8, true);
+    txt(36, 'data');
+    v.setUint32(40, n, true);
+    b.fill(128, 44);
+    let bin = '';
+    for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+  function unmute(on) {
+    if (!needUnmute) return;
+    try {
+      if (on) {
+        if (!unmuteEl) {
+          unmuteEl = new Audio(silentWav());
+          unmuteEl.loop = true;
+          unmuteEl.preload = 'auto';
+          unmuteEl.disableRemotePlayback = true;
+          unmuteEl.setAttribute('x-webkit-airplay', 'deny');
+          unmuteEl.setAttribute('playsinline', '');
+        }
+        if (unmuteEl.paused) {
+          const pr = unmuteEl.play();
+          if (pr && pr.catch) pr.catch(() => {});
+        }
+      } else if (unmuteEl && !unmuteEl.paused) unmuteEl.pause();
     } catch (e) {}
   }
   function ensureCtx() {
@@ -455,7 +513,8 @@ const TTS = (function () {
       let tail = master;
       if (c.createDynamicsCompressor) {
         // a limiter for the peaks above −6 dBFS. Rendered offline with every recording, levelled speech comes out at about
-        // −15 dBFS RMS (the compressor's own make-up gain) with peaks below −1.5 dBFS, and below −0.5 dBFS at 200 % volume
+        // −15 dBFS RMS (the compressor's own make-up gain) with peaks below −1.5 dBFS, and below −0.5 dBFS at Loudest (gain 2).
+        // Lowering the threshold does not make it louder: the make-up gain grows less than the compression (measured)
         const lim = c.createDynamicsCompressor();
         lim.threshold.value = -6;
         lim.knee.value = 3;
@@ -470,7 +529,10 @@ const TTS = (function () {
       out.master = master;
       out.contexts++;
       out.t0 = clockMs();
-      c.onstatechange = () => syncOutput();
+      c.onstatechange = () => {
+        if (c.state === 'running') out.stalled = false; // the output works again: lines use it again
+        syncOutput();
+      };
     } catch (e) {
       out.broken = true;
       out.ctx = null;
@@ -507,6 +569,7 @@ const TTS = (function () {
   }
   function startKeep() {
     const c = out.ctx;
+    unmute(!!c);
     if (!c || out.keep) return;
     try {
       let src;
@@ -527,6 +590,7 @@ const TTS = (function () {
     } catch (e) {}
   }
   function stopKeep() {
+    unmute(false);
     const k = out.keep;
     out.keep = null;
     if (!k) return;
@@ -580,7 +644,7 @@ const TTS = (function () {
       if (c && c.state !== 'running' && wantKeep()) {
         resumeCtx().catch(() => {});
         syncOutput();
-      }
+      } else if (c && needUnmute && wantKeep()) unmute(true); // iOS may have paused the silent element (another sound, a call)
     };
     for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, onGesture, { capture: true, passive: true });
   }
@@ -769,7 +833,12 @@ const TTS = (function () {
       } catch (e) {}
     syncOutput();
   }
-  // fade the Web Audio clip out (no click) and stop it; its promise resolves 'cancelled' at once
+  // the clip gain at context time t, from its own schedule: silent until t0, the 15 ms fade-in, then its level
+  const gainAt = (cur, t) => (t <= cur.t0 ? 0 : t >= cur.t0 + FADE_IN ? cur.level : (cur.level * (t - cur.t0)) / FADE_IN);
+  // fade the Web Audio clip out (no click) and stop it; its promise resolves 'cancelled' at once.
+  // The fade starts from the level the schedule gives at this moment. Neither cancelAndHoldAtTime() nor gain.value is
+  // used: once the fade-in has ended, Chrome and Edge hold only about 5 % of the level with cancelAndHoldAtTime(), which
+  // cut every interrupted line with a click.
   function stopCurrent() {
     const cur = current;
     if (!cur) return;
@@ -777,15 +846,12 @@ const TTS = (function () {
     try {
       const t = out.ctx.currentTime,
         p = cur.gain.gain;
-      if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t);
-      else {
-        const v = p.value;
-        p.cancelScheduledValues(t);
-        p.setValueAtTime(v, t);
-      }
+      p.cancelScheduledValues(t);
+      p.setValueAtTime(gainAt(cur, t), t);
       p.linearRampToValueAtTime(0, t + FADE_OUT);
       cur.src.stop(t + FADE_OUT + 0.005);
       fadeUntil = t + FADE_OUT + 0.005;
+      out.cancelAt = t;
     } catch (e) {
       try {
         cur.src.stop();
@@ -853,18 +919,31 @@ const TTS = (function () {
             resolve(how);
           };
           src.onended = () => finish('done');
-          current = { src, gain: g, finish };
+          current = { src, gain: g, finish, t0, level: entry.gain };
           src.start(t0);
           audioStats.sources++;
           if (note) note.start = Math.round(t0 * 1000) / 1000;
           chunkStart(j);
-        })
+        }),
+      (e) => {
+        // the output did not start: later lines skip the wait until it runs again (onstatechange clears this)
+        if (!out.ctx || out.ctx.state !== 'running') out.stalled = true;
+        throw e;
+      }
     );
   }
   // a clip by key: decoded (or waiting for its decode), else the HTMLAudio fallback(); the promise rejects only when
   // fallback() cannot play either
   function playClip(key, bytes, fallback, j) {
     if (!usable() || !ensureCtx()) return fallback();
+    if (out.stalled && out.ctx.state !== 'running') {
+      // the output has already failed to start once: the HTMLAudio path at once; gestures and visibility keep trying to resume
+      resumeCtx().catch(() => {});
+      audioStats.fallbacks++;
+      audioLog.push({ at: Math.round(clockMs() - out.t0), key: key.slice(0, 60), cache: '-', how: 'fallback (output stalled)' });
+      if (audioLog.length > 60) audioLog.shift();
+      return fallback();
+    }
     const p = decoded.get(key),
       state = !p ? 'miss' : p.ready ? 'ready' : 'pending';
     audioStats[state === 'ready' ? 'hits' : state === 'pending' ? 'pending' : 'misses']++;
@@ -1233,6 +1312,8 @@ const TTS = (function () {
       keepAlive: !!out.keep,
       primed: out.primed,
       playing: !!current,
+      stalled: out.stalled,
+      cancelAt: out.cancelAt,
       volume,
       cached: decoded.size,
       stats: Object.assign({}, audioStats),

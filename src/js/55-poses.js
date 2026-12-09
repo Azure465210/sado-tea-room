@@ -100,6 +100,7 @@ function seekTo(stepIndex, time) {
   t = Math.max(0, Math.min(s.dur, time));
   lineIdx = s.lines.filter((l) => l[0] <= t).length;
   showLine(lineIdx ? teacherLines(step)[lineIdx - 1][1] : '');
+  warmNext();
   playing = !s.interactive;
   finished = false;
   paused = false;
