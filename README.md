@@ -75,6 +75,9 @@ node tools/flow-test.js dist/sado-tea-room.html --teacher ifu
 node tools/audio-probe.js dist/sado-tea-room.html --lang en,ja      # narration output with the voice on: one AudioContext, keep-alive, one source per line
 ```
 ```bash
+node tools/audio-probe.js dist/sado-tea-room.html --steps            # every step's first line and the guest-part lines were decoded before they were due
+```
+```bash
 node tools/audit.js dist/sado-tea-room.html --teacher ifu            # bone lengths constant, reach shortfall 0.0 cm
 ```
 ```bash
@@ -85,6 +88,8 @@ node tools/shot.js ...                                               # screensho
 ```
 Each flow test takes about 4–5 minutes on a slow CPU. Debug hooks: `window.__sado` (e.g. `__sado.go(step, t)`,
 `__sado.setTeacher(id)`).
+
+Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tools/render-shizue-ja.mjs` (a local VOICEVOX engine). The header of each file lists its commands. Both set every clip to −16 LUFS and encode it as MP3, 48 kbps, 24 kHz; `--only-missing` renders only the lines that have no clip yet. The Japanese clips in `src/data/` are still the earlier, quieter 32 kbps render (the page levels them while playing). Render them all again, without `--only-missing`, when the engine is available.
 
 ## Characters (see `selector/src/data/characters.ts` and `docs/roster-contract.md`)
 | id | Name | Engine | Gender | Role |

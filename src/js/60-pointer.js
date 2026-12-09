@@ -117,6 +117,7 @@ function whiskAt(dx, dz, gain) {
     showLine(said);
     speak(said);
     lineTalk(said);
+    warmLine(teacherSays('guestDrink', 0, null)); // her first words once Drink is pressed
     const b = document.createElement('button');
     b.className = 'btn primary';
     b.textContent = 'Drink';

@@ -1,11 +1,15 @@
 // Narration output probe: plays part of a lesson with the voice on and reports how the speech reaches the speakers.
 //   node tools/audio-probe.js dist/sado-tea-room.html [--teacher shizue] [--lang en,ja] [--seconds 40] [--gesture-policy]
+//   node tools/audio-probe.js dist/sado-tea-room.html --steps [--teacher shizue] [--lang en,ja]
 // For each language it enters the room (intro Next → "Hear the greeting" for 2 s → Enter the tea room), lets the lesson run
 // for the given time (pressing Next at the end of a step) and logs: how many AudioContexts were made and their state, whether
 // the keep-alive was running between lines, buffer sources started per line and the delay from the line's cue to its
 // first sample, overlapping sources, decode-ahead hits, levelling gains, HTMLAudio / Web Speech fallbacks and console errors.
 // Chromium runs with --autoplay-policy=no-user-gesture-required unless --gesture-policy is given (then only the clicks start
 // audio, as in a normal browser). Exit code 2 when a check fails.
+// --steps instead runs the scene clock at real-time pace, presses Next as soon as each step's first line has started (all 9
+// steps), then goes through the guest part (fan, sweet, whisking with the arrow keys, every Drink button), and reports for
+// each step's first line and each guest-part line whether its recording was already decoded when it was due.
 const { chromium } = require('playwright');
 const path = require('path');
 const argv = process.argv.slice(2);
@@ -18,6 +22,7 @@ const teacher = opt('teacher', 'shizue');
 const langs = opt('lang', 'en,ja').split(',');
 const seconds = Number(opt('seconds', 40));
 const gesturePolicy = argv.includes('--gesture-policy');
+const stepsMode = argv.includes('--steps');
 
 // runs in the page before its own scripts: counts contexts and records every source start/stop on the audio clock
 const instrument = () => {
@@ -216,12 +221,110 @@ async function run(browser, lang) {
   return fails.length;
 }
 
+// --steps: was each step's first line, and each guest-part line, decoded before it was due?
+async function runSteps(browser, lang) {
+  const p = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  const errors = [];
+  p.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text());
+  });
+  p.on('pageerror', (e) => errors.push('PAGEERROR ' + e.message));
+  await p.addInitScript(instrument);
+  await p.route(/three(\.min)?\.js/, (r) => r.fulfill({ path: path.resolve(__dirname, '../vendor/three.min.js'), contentType: 'application/javascript' }));
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await p.goto('file://' + path.resolve(html) + '#teacher=' + teacher);
+  await p.waitForSelector('#teacherCards [data-id]');
+  await p.click('#introContinue');
+  await p.locator('#introGuide').waitFor();
+  await p.selectOption('#introLanguage', lang);
+  await p.check('#voiceStart');
+  await p.click('#start');
+  await p.evaluate((lang) => {
+    const P = window.__probe,
+      tts = window.__sado.tts,
+      say = tts.say;
+    tts.say = function (unit, o) {
+      const text = typeof unit === 'string' ? unit : (lang === 'ja' && (unit.yomi || unit.ja)) || unit.en || '';
+      P.says.push({ at: P.ctx ? P.ctx.currentTime : null, step: document.getElementById('stepTitle').textContent, text });
+      return say.call(this, unit, o);
+    };
+    // headless software drawing gives only a few frames a second: keep the scene clock near real time
+    setInterval(() => window.__sado.tick(0.05), 50);
+  }, lang);
+  const routeNow = await p.evaluate(() => window.__sado.tts.route(window.__sado.teacher()).engine);
+  const rows = [];
+  let seen = 0;
+  // the lines said since the last call, each with the playback log entry made for it
+  const collect = async (where) => {
+    await p.waitForTimeout(600);
+    const got = await p.evaluate((seen) => {
+      const P = window.__probe,
+        log = window.__sado.tts.audioDebug().log;
+      return P.says.slice(seen).map((s) => {
+        const e = log.filter((x) => x.key && x.key.includes(s.text.slice(0, 20))).pop() || {};
+        return { step: s.step, text: s.text, cache: e.cache, delayMs: e.start != null && s.at != null ? Math.round((e.start - s.at) * 1000) : null };
+      });
+    }, seen);
+    seen += got.length;
+    got.forEach((g, k) => rows.push({ where: k ? where + ' (next)' : where, ...g }));
+  };
+  const saysNow = () => p.evaluate(() => window.__probe.says.length);
+  const waitSay = (n) => p.waitForFunction((n) => window.__probe.says.length > n, n, { timeout: 60000, polling: 50 });
+  for (let i = 0; i < 9; i++) {
+    const n = await saysNow();
+    if (i) await p.click('#next');
+    await waitSay(n);
+    await collect(`step ${i + 1} first line`);
+  }
+  // the guest part, at a person's pace
+  const phase = () => p.evaluate(() => window.__sado.dbg().phase);
+  const waitPhase = async (k) => {
+    for (let j = 0; j < 200 && (await phase()) < k; j++) await p.waitForTimeout(150);
+  };
+  await p.click('#drink'); // greet with the fan
+  await waitPhase(1);
+  await collect('guest: the sweet');
+  await p.waitForTimeout(1000);
+  await p.click('#drink'); // take the sweet
+  await waitPhase(2);
+  await collect('guest: whisking');
+  for (let k = 0; k < 400 && !(await p.$('#drink')); k++) {
+    await p.keyboard.press(k % 2 ? 'ArrowLeft' : 'ArrowRight');
+    await p.waitForTimeout(40);
+  }
+  await collect('guest: foam ready');
+  await p.waitForTimeout(1000);
+  for (let k = 0; k < 16; k++) {
+    const d = await p.$('#drink');
+    if (!d) break;
+    const label = (await d.textContent()).trim();
+    await d.click();
+    await collect(`guest: after "${label}"`);
+    await p.waitForTimeout(1200);
+  }
+  await p.close();
+  const say = (...a) => console.log(...a);
+  say(`=== ${teacher} · narration ${lang} · every step's first line and the guest part (route: ${routeNow})`);
+  rows.forEach((r) => say(`  ${r.where.padEnd(28)} decoded ahead: ${String(r.cache || '-').padEnd(7)} | cue→sound ${r.delayMs == null ? '-' : r.delayMs + ' ms'} | ${r.text.slice(0, 50)}`));
+  say('ERRORS', JSON.stringify(errors));
+  const fails = [];
+  const firsts = rows.filter((r) => / first line$/.test(r.where));
+  if (firsts.length !== 9) fails.push(`expected 9 step first lines, got ${firsts.length}`);
+  if (routeNow === 'recorded') {
+    const late = rows.filter((r) => r.cache !== 'ready');
+    if (late.length) fails.push(`${late.length} line(s) not decoded before they were due`);
+  }
+  if (errors.length) fails.push('console errors');
+  say(fails.length ? 'FAIL: ' + fails.join('; ') : 'OK');
+  return fails.length;
+}
+
 (async () => {
   const args = ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
   if (!gesturePolicy) args.push('--autoplay-policy=no-user-gesture-required');
   const browser = await chromium.launch({ args });
   let fails = 0;
-  for (const lang of langs) fails += await run(browser, lang);
+  for (const lang of langs) fails += await (stepsMode ? runSteps : run)(browser, lang);
   await browser.close();
   if (fails) process.exit(2);
 })().catch((e) => {

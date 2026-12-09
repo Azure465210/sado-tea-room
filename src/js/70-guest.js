@@ -99,6 +99,7 @@ function setPhase(i) {
   showLine(said);
   speak(said);
   lineTalk(said);
+  warmLine(i < PHASES.length - 1 ? teacherSays('guestIntro', i + 1, null) : teacherSays('whiskDone', 0, null)); // what she says next
   ui.meter.querySelector('.bar').style.display = i === 2 ? '' : 'none';
   ui.meterText.textContent = i === 2 ? 'Move your pointer quickly over the bowl to whisk, or press the left and right arrow keys in turn.' : 'Tap the glowing item, or use the button.';
   if (ph.btn) {
@@ -276,6 +277,7 @@ function advanceSeq() {
   if (st.say) speak(st.say, st.sayJa); // the guest's own phrase, in Japanese, as before
   else speak(said);
   lineTalk(said);
+  if (DRINK[seqI + 1]) warmLine(teacherSays('guestDrink', seqI + 1, null));
   poseFrom = pose.slice();
   pose = st.pose.slice();
   poseT = 0;

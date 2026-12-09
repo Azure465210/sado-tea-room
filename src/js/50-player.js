@@ -37,6 +37,17 @@ function speak(text, ja) {
   if (ja) TTS.phrase(text, ja);
   else TTS.say(text);
 }
+// get the teacher's next words ready while the voice is on (a recording is decoded, a PC engine makes the audio; 06-tts
+// caches), so they start clean and on time when they are said
+function warmLine(u) {
+  if (voiceOn && u) TTS.prefetch(u);
+}
+// the first words a step says: its first two lines, or for the guest part its first instruction (70-guest setPhase)
+function firstWords(i) {
+  const s = STEPS[i];
+  if (!s) return [];
+  return s.interactive ? [teacherSays('guestIntro', 0, null)] : teacherLines(i).slice(0, 2).map((line) => line[1]);
+}
 // the caption: English as before; for a Japanese-speaking teacher the Japanese, with the English translation under it
 const lineEn = document.getElementById('lineEn');
 let displayedLine = '';
@@ -173,7 +184,8 @@ function loadStep(i) {
     ui.qs.appendChild(dq);
   }
   TTS.cancel();
-  if (voiceOn) teacherLines(step).slice(0, 2).forEach((line) => TTS.prefetch(line[1]));
+  // this step's first words, and the next step's first line so that it is decoded before Next is pressed
+  [...firstWords(step), ...firstWords(step + 1).slice(0, 1)].forEach(warmLine);
   if (s.interactive) {
     setPhase(0);
   }
