@@ -39,6 +39,11 @@ function makeAvatar(teacher) {
     hair: std(0xffffff, 0.62),
     face: std(PAL.skin, 0.78),
   };
+  // nails: the skin, lighter and a little glossy (shizue; the talons have claws)
+  const NAIL_TONE = new THREE.Color(1, 0.86, 0.86);
+  if (STYLE.hands !== 'talon') MAT.nail = std(0xffffff, 0.4);
+  const nailTone = () => MAT.nail && MAT.nail.color.copy(MAT.skin.color).lerp(NAIL_TONE, 0.4);
+  nailTone();
   if (JIT) {
     // the jittoku: black, slightly sheer gauze. Drawn opaque (no sorting trouble) with a faint weave of the kimono showing through.
     const c = document.createElement('canvas');
@@ -359,6 +364,23 @@ function makeAvatar(teacher) {
     m.position.copy(A).addScaledVector(tA, 0.5);
     m.scale.set(1, len, 1);
     m.quaternion.setFromUnitVectors(UPV, tA.multiplyScalar(1 / len));
+  }
+  const hA = V(),
+    hB = V(),
+    hC = V();
+  function segH(m, A, B, bk, sz) {
+    // like seg, but turned about its axis so its local +z faces bk (the back of the hand); sz squashes it along z
+    hA.subVectors(B, A);
+    const len = Math.max(1e-4, hA.length());
+    m.position.copy(A).addScaledVector(hA, 0.5);
+    hA.multiplyScalar(1 / len);
+    hB.copy(bk).addScaledVector(hA, -bk.dot(hA));
+    if (hB.lengthSq() < 1e-8) hB.set(hA.y, -hA.x, 0).lengthSq() < 1e-8 && hB.set(0, hA.z, -hA.y);
+    hB.normalize();
+    hC.crossVectors(hA, hB);
+    m4.makeBasis(hC, hA, hB);
+    m.quaternion.setFromRotationMatrix(m4);
+    m.scale.set(1, len, sz || 1);
   }
 
   // ---- trunk: kimono body, obi, collar (all fixed in the trunk frame: origin at the hips, y along the spine) ----
@@ -743,6 +765,7 @@ function makeAvatar(teacher) {
       if (ck[3] > 200) {
         MAT.skin.color.setRGB(ck[0] / 255, ck[1] / 255, ck[2] / 255).convertSRGBToLinear();
         MAT.ear.color.copy(MAT.skin.color).multiplyScalar(0.92);
+        nailTone();
       }
       for (const e in EYES)
         for (const m in MOUTH) {
@@ -768,6 +791,116 @@ function makeAvatar(teacher) {
   // ---- arms, sleeves and hands (placed every frame from the rig) ----
   const FINGERS = BODY.fingers; // [across the palm, knuckle set-back, first bone, second bone, radius] (20-rig)
   const SLEEVE_N = 8;
+  // Hands that show which way they face, for close-ups. Every finger, thumb and wrist piece is turned about its axis so its
+  // local +z faces out of the back of the hand (segH), and vertex colours tint the other side: pinker skin on shizue's palm,
+  // lighter pads under ifu's dark scales. The back carries the knuckles and small lighter nails (on the talons, the claws grow
+  // from the top of each tip). The digits keep the rig's sizes (20-rig), so the cloth contacts are unchanged.
+  const TALON = STYLE.hands === 'talon',
+    PALM_TINT = TALON ? [2.3, 2.1, 1.95] : [1.03, 0.82, 0.8];
+  const smooth01 = (e0, e1, x) => {
+    const u = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return u * u * (3 - 2 * u);
+  };
+  function tint(geo, palmSide) {
+    // palmSide(i, x, y, z): 0 on the back of the hand ... 1 on the palm side
+    const p = geo.attributes.position,
+      c = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) {
+      const w = palmSide(i, p.getX(i), p.getY(i), p.getZ(i));
+      for (let k = 0; k < 3; k++) c[3 * i + k] = 1 + (PALM_TINT[k] - 1) * w;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return geo;
+  }
+  const byZ = (i, x, y, z) => {
+    const r = Math.hypot(x, z);
+    return r < 1e-9 ? 0.5 : smooth01(0.25, -0.55, z / r);
+  };
+  const handMat = (m) => {
+    const h = m.clone();
+    h.color = m.color; // shared, so the portrait's cheek colour (set when it loads) reaches the hands too
+    h.vertexColors = true;
+    return h;
+  };
+  const HM = { hand: handMat(MAT.hand) };
+  HM.plain = TALON ? handMat(MAT.talonPlain) : HM.hand;
+  const hcyl = (rTop, rBot, mat) => {
+    const g = new THREE.CylinderGeometry(rTop, rBot, 1, 16);
+    g.rotateY(Math.PI); // the texture's seam on the palm side
+    const c = mesh(tint(g, byZ), mat);
+    root.add(c);
+    return c;
+  };
+  const hball = (r, mat, shadow) => {
+    const c = mesh(tint(new THREE.SphereGeometry(r, 16, 12), byZ), mat, { shadow });
+    root.add(c);
+    return c;
+  };
+  function palmGeo(side) {
+    // a rounded slab, not an ellipsoid: rounded and narrow where it meets the wrist, broad, blunt and thinner at the knuckles,
+    // a little fuller on the palm side under the thumb; the four knuckles stand out slightly on the back. Frame of the palm mesh:
+    // x across (RIG.handPoints' X), y out of the back of the hand, z toward the fingers, origin at its palm point.
+    const g = new THREE.SphereGeometry(1, 28, 18),
+      p = g.attributes.position,
+      lat = -side,
+      k = TALON ? 0.9 : 1,
+      W = new Float32Array(p.count);
+    const sp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+    for (let i = 0; i < p.count; i++) {
+      const ux = p.getX(i),
+        uy = p.getY(i),
+        X = sp(ux, 0.5),
+        Y = sp(uy, 0.75),
+        Z = sp(p.getZ(i), p.getZ(i) > 0 ? 0.3 : 0.8), // blunt at the knuckles, rounded into the wrist
+        u = (Z + 1) / 2, // 0 at the heel, 1 at the knuckles
+        x = X * (0.023 + 0.0145 * u) * k,
+        z = -0.044 + 0.097 * u;
+      let y;
+      if (Y > 0) {
+        y = Y * (0.0115 - 0.002 * u) * k;
+        for (const f of FINGERS) {
+          const dx = x - lat * f[0],
+            dz = z - (0.045 - f[1]);
+          y += 0.0017 * Y * Math.exp(-(dx * dx + dz * dz) / 3.2e-5);
+        }
+      } else {
+        const dx = x - lat * 0.017,
+          dz = z + 0.022;
+        y = Y * ((0.0125 - 0.0067 * u) * k + 0.002 * Math.exp(-(dx * dx) / 1.4e-4 - (dz * dz) / 4e-4));
+      }
+      p.setXYZ(i, x, y, z);
+      W[i] = smooth01(0.15, -0.45, uy);
+    }
+    g.computeVertexNormals();
+    // the sphere's seam and poles repeat vertices: share their normals, so the slab is smooth all round
+    const nr = g.attributes.normal,
+      same = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const key = Math.round(p.getX(i) * 1e6) + ',' + Math.round(p.getY(i) * 1e6) + ',' + Math.round(p.getZ(i) * 1e6);
+      if (!same.has(key)) same.set(key, []);
+      same.get(key).push(i);
+    }
+    for (const ids of same.values()) {
+      if (ids.length < 2) continue;
+      let x = 0,
+        y = 0,
+        z = 0;
+      for (const i of ids) (x += nr.getX(i)), (y += nr.getY(i)), (z += nr.getZ(i));
+      const l = Math.hypot(x, y, z) || 1;
+      for (const i of ids) nr.setXYZ(i, x / l, y / l, z / l);
+    }
+    return tint(g, (i) => W[i]);
+  }
+  // a nail for a digit of radius 1: thin, curved across like the fingertip under it, as long as the tip is wide
+  const NAIL_GEO = TALON ? null : new THREE.SphereGeometry(1, 12, 8);
+  if (NAIL_GEO) {
+    const p = NAIL_GEO.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) * 0.62;
+      p.setXYZ(i, x, p.getY(i) * 0.13 - 0.69 * x * x, p.getZ(i) * 0.85);
+    }
+    NAIL_GEO.computeVertexNormals();
+  }
   const ARM = {};
   for (const s of [1, -1]) {
     const outer = JIT ? MAT.jittoku : MAT.kimono; // with the jittoku the over-robe's sleeves are what we see; the kimono shows at the cuff
@@ -777,19 +910,30 @@ function makeAvatar(teacher) {
       elbow: ball(0.048, outer),
       fore: cyl(0.041, 0.047, outer),
       cuff: SLEEVE_MAT ? cyl(0.05, 0.05, MAT.cuff) : cyl(0.0345, 0.038, JIT ? MAT.kimono : MAT.haneri),
-      wrist: cyl(0.0245, 0.027, MAT.hand),
+      wrist: hcyl(0.0245, 0.027, HM.hand),
       sleeve: Loft(SLEEVE_N, SLEEVE_MAT ? 24 : 16, SLEEVE_MAT || outer, !!SLEEVE_MAT),
-      palm: MAT.talonPlain ? ball(1, MAT.talonPlain, root, 0.032, 0.0115, 0.046) : ball(1, MAT.skin, root, 0.039, 0.0125, 0.05), // talons: a slimmer, plain palm
+      palm: mesh(palmGeo(s), HM.plain), // talons: a slimmer palm
       fingers: [],
-      thumb: [cyl(0.0082, 0.0095, MAT.hand), cyl(0.007, 0.008, MAT.hand), ball(0.0072, MAT.talonPlain || MAT.hand)],
+      thumb: [hcyl(0.0082, 0.0095, HM.hand), hcyl(0.007, 0.008, HM.hand), hball(0.0072, HM.plain), hball(0.0081, HM.hand, false)],
     });
-    root.add(A.sleeve.mesh);
+    root.add(A.sleeve.mesh, A.palm);
     if (STYLE.cape) A.rings = [];
-    for (const f of FINGERS) A.fingers.push([cyl(f[4] * 0.92, f[4], MAT.hand), cyl(f[4] * 0.8, f[4] * 0.92, MAT.hand), ball(f[4] * 0.82, MAT.talonPlain || MAT.hand)]);
-    if (STYLE.hands === 'talon') {
-      // small claws at the finger and thumb tips
+    // per finger: first bone, second bone, tip, and the middle joint (fills the corner when the finger bends)
+    for (const f of FINGERS) A.fingers.push([hcyl(f[4] * 0.92, f[4], HM.hand), hcyl(f[4] * 0.8, f[4] * 0.92, HM.hand), hball(f[4] * 0.82, HM.plain), hball(f[4] * 0.92, HM.hand, false)]);
+    if (NAIL_GEO) {
+      A.nails = [];
+      for (let i = 0; i < 5; i++) A.nails.push(mesh(NAIL_GEO, MAT.nail, { shadow: false }));
+      A.nails.forEach((c) => root.add(c));
+    }
+    if (TALON) {
+      // small claws at the finger and thumb tips, dark at the root and pale at the point
       const cg = new THREE.ConeGeometry(0.0042, 0.016, 8);
       cg.translate(0, 0.008, 0);
+      const cp = cg.attributes.position,
+        cc = new Float32Array(cp.count * 3);
+      for (let i = 0; i < cp.count; i++) cc.fill(0.45 + 0.7 * (cp.getY(i) / 0.016), 3 * i, 3 * i + 3);
+      cg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+      MAT.claw.vertexColors = true;
       A.claws = [];
       for (let i = 0; i < 5; i++) A.claws.push(mesh(cg, MAT.claw, { shadow: false }));
       A.claws.forEach((c) => root.add(c));
@@ -826,7 +970,7 @@ function makeAvatar(teacher) {
     seg(A.fore, a.elbow, tB);
     tC.lerpVectors(a.elbow, a.wrist, 0.89);
     seg(A.cuff, tB, tC);
-    seg(A.wrist, tC, a.wrist);
+    segH(A.wrist, tC, a.wrist, a.up, 0.74); // the wrist: oval, flatter across the back of the hand
     // sleeve: a bag of cloth hanging from the arm; it lies on the lap or the tatami where it lands
     for (let i = 0; i < SLEEVE.length; i++) {
       const k = SLEEVE[i][0];
@@ -880,21 +1024,25 @@ function makeAvatar(teacher) {
     for (let i = 0; i < 4; i++) {
       const F = FINGERS[i],
         G = A.fingers[i];
-      tD.copy(HP.base[i]);
-      tB.copy(HP.mid[i]);
-      tC.copy(HP.tip[i]);
-      seg(G[0], tD, tB);
-      seg(G[1], tB, tC);
-      G[2].position.copy(tC);
-      if (A.claws) clawAt(A.claws[i], tB, tC, F[4] * 0.55);
+      segH(G[0], HP.base[i], HP.mid[i], n);
+      segH(G[1], HP.mid[i], HP.tip[i], n);
+      G[2].position.copy(HP.tip[i]);
+      G[2].quaternion.copy(G[1].quaternion);
+      G[3].position.copy(HP.mid[i]).addScaledVector(hB, 0.0005);
+      G[3].quaternion.copy(G[1].quaternion);
+      if (A.claws) clawAt(A.claws[i], HP.tip[i], F[4] * 0.55);
+      if (A.nails) nailAt(A.nails[i], HP.tip[i], F[4]);
     }
-    tD.copy(HP.thumbBase);
-    tB.copy(HP.thumbMid);
-    tC.copy(HP.thumbTip);
-    seg(A.thumb[0], tD, tB);
-    seg(A.thumb[1], tB, tC);
-    A.thumb[2].position.copy(tC);
-    if (A.claws) clawAt(A.claws[4], tB, tC, 0.004);
+    // the thumb's back faces away from the index pad and up, turned out to the side of the hand
+    tX.subVectors(HP.thumbTip, HP.thumbPad).normalize().multiplyScalar(0.6).addScaledVector(n, 0.6).addScaledVector(HP.X, -side * 0.3);
+    segH(A.thumb[0], HP.thumbBase, HP.thumbMid, tX);
+    A.thumb[3].position.copy(HP.thumbMid);
+    A.thumb[3].quaternion.copy(A.thumb[0].quaternion);
+    segH(A.thumb[1], HP.thumbMid, HP.thumbTip, tX);
+    A.thumb[2].position.copy(HP.thumbTip);
+    A.thumb[2].quaternion.copy(A.thumb[1].quaternion);
+    if (A.claws) clawAt(A.claws[4], HP.thumbTip, 0.004);
+    if (A.nails) nailAt(A.nails[4], HP.thumbTip, 0.0079);
   }
   // the chimera's sleeves never swallow a utensil: under each sleeve ring the 'floor' is the top of any utensil below it
   // (host-space boxes of the utensils, refreshed once a frame, and the brazier, kettle and water jar from the rig's obstacles)
@@ -922,11 +1070,20 @@ function makeAvatar(teacher) {
     }
     return f;
   }
-  function clawAt(c, B, C, back) {
-    // a claw continues the last bone, curving a little toward the palm side
-    tF.subVectors(C, B).normalize();
-    c.position.copy(C).addScaledVector(tF, -back);
+  // segH (just called for the last bone) leaves its direction in hA and the back of the hand, across it, in hB
+  function clawAt(c, C, back) {
+    // a claw grows from the top of the tip and hooks a little toward the palm side
+    c.position.copy(C).addScaledVector(hA, -back).addScaledVector(hB, 0.0012);
+    tF.copy(hA).addScaledVector(hB, -0.3).normalize();
     c.quaternion.setFromUnitVectors(UPV, tF);
+  }
+  function nailAt(m, C, r) {
+    // on the back of the tip, its free edge level with the end of the finger
+    m.position.copy(C).addScaledVector(hA, -0.42 * r).addScaledVector(hB, 0.8 * r - 0.0004);
+    tF.crossVectors(hB, hA);
+    m4.makeBasis(tF, hB, hA);
+    m.quaternion.setFromRotationMatrix(m4);
+    m.scale.setScalar(r);
   }
 
   // ---- legs and the lower kimono: one garment from the obi over the thighs and shins to the feet ----
