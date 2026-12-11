@@ -223,7 +223,8 @@ function setTeaFill(amount) {
   // handle side of it, and the fukusa wipes from the node to the tip.
   const node = mesh(new THREE.CylinderGeometry(1, 1, 0.0094, 12), new THREE.MeshStandardMaterial({ color: 0xa8875a, roughness: 0.6 }), { shadow: false });
   node.rotation.z = Math.PI / 2;
-  node.scale.set(0.0028, 1, 0.0018);
+  node.scale.set(0.0024, 1, 0.0018);
+  node.position.y = 0.0004; // flush underneath, raised on the skin side
   g.add(node);
   O.chashaku = g;
   stage.add(g);
