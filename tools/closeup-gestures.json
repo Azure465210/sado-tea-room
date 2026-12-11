@@ -1,0 +1,1239 @@
+{
+ "about": "Reference list of the gesture close-ups, from the close-up design (framing, line of sight and face-on measured on real frames of both teachers). tools/closeup-test.js checks the gestures lists in src/js/40-choreography.js and GUEST_CLOSEUPS against it: ids, windows, cameras, look points, trails and card text. Change both together.",
+ "conventions": {
+  "time": "t0, t1, key: seconds within the step (t of STEPS[step]). t0..t1 is the inset window, key the still. Steps with expr (indices 3 and 5) take their times from ladle(T, ...) inside the step's gestures getter; the numbers here are those expressions evaluated with base.",
+  "base": {
+   "3": {
+    "T": 13.5,
+    "L.end": 27.5,
+    "L.holdEnd": 26
+   },
+   "5": {
+    "T": 0.5,
+    "L.end": 18,
+    "L.holdEnd": 16.5
+   }
+  },
+  "look": "The close-up camera aims at the centroid of the look points. handL/handR: RIG.S.arms[+1/-1].grip (host space) through hostRoot.localToWorld. Any other name: a key of objs in 40-choreography.js, getWorldPosition. chasenTips (trails only): O.chasen.localToWorld(0, 0.105, 0).",
+  "cam": "[theta, phi, r] in the orbit convention of cam/applyCam (00-setup.js), world space: theta 0 looks from the guest's side, theta > 0 puts the camera on her LEFT (kettle side), theta < 0 on her RIGHT; phi from straight up; r in metres. FOV 30 deg vertical, 4:3. In code write theta as k * MX with k = -theta.",
+  "alt": "[theta, phi, r, {dy, fov}] second view offered in the replay; dy lifts the target (metres); fov overrides the 30 deg vertical FOV for this view (wide posture views, where r must stay inside the room walls at +-1.35 m).",
+  "track": "follow: the target follows the live centroid (critical damping, tau 0.25 s). fixed: the target is the centroid at key.",
+  "trail": "{o, span} or {o, t0, t1}: motion trail in the close-up only, drawn as a thin tube (radius about 1.2 mm, depthTest off). o is a look name (fukusa = the fold-frame origin of the pad, chasenTips); span = seconds of trail behind the current time; t0/t1 = the part of the window the trail covers (the stroke itself, without the approach); neither = the whole window so far.",
+  "faceOn": "minimum |dot(camera direction, cloth normal)| of the hanging cloth at key.",
+  "guest": "stage: {phase} (PHASES index in 70-guest.js) or {drink} (DRINK index, label = its btn). content.type: flipbook (12 frames of a host gesture over its window, about 6 fps, reverse = played backwards), live (the guest's own bowl, camera on look), diagram (an SVG in the card), none."
+ },
+ "host": [
+  {
+   "id": "G0a",
+   "step": 0,
+   "t0": 4.2,
+   "t1": 6.6,
+   "key": 6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    0,
+    0.75,
+    0.5
+   ],
+   "core": true,
+   "title": "Hands to the tatami",
+   "jp": "手をつく",
+   "ro": "te o tsuku",
+   "how": "Slide both hands onto the tatami in front of your knees, fingertips down, index fingers touching.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G0b",
+   "step": 0,
+   "t0": 6.6,
+   "t1": 10.6,
+   "key": 8.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    0,
+    0.6,
+    0.5
+   ],
+   "alt": [
+    -1.5,
+    1.45,
+    1.2,
+    {
+     "dy": 0.45,
+     "fov": 50
+    }
+   ],
+   "altName": "Posture",
+   "core": true,
+   "title": "Formal bow",
+   "jp": "真のお辞儀",
+   "ro": "shin no ojigi",
+   "how": "Lay the palms flat with the index fingers touching, leaving a small triangle between the hands, and bow deeply from the hips with your back straight, then rise through the fingertips back to seiza.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G1a",
+   "step": 1,
+   "t0": 2,
+   "t1": 7.5,
+   "key": 4.6,
+   "look": [
+    "kashiki"
+   ],
+   "cam": [
+    -0.6,
+    1.1,
+    0.6
+   ],
+   "core": true,
+   "title": "Carrying the sweets",
+   "jp": "菓子器を運ぶ",
+   "ro": "kashiki o hakobu",
+   "how": "Lift the sweets dish with both hands, the left palm underneath and the right hand at its side, and set it down a little further forward, toward the guest.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G1b",
+   "step": 1,
+   "t0": 10,
+   "t1": 15,
+   "key": 12.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    0,
+    0.8,
+    0.7
+   ],
+   "alt": [
+    -1.5,
+    1.45,
+    1.2,
+    {
+     "dy": 0.45,
+     "fov": 50
+    }
+   ],
+   "altName": "Posture",
+   "core": true,
+   "title": "Light bow",
+   "jp": "草のお辞儀",
+   "ro": "sō no ojigi",
+   "how": "Slide your hands down until only the fingertips touch the tatami beside your knees, and bow slightly from the hips.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2a",
+   "step": 2,
+   "t0": 9.5,
+   "t1": 11.6,
+   "key": 11.4,
+   "look": [
+    "handL",
+    "fukusa"
+   ],
+   "cam": [
+    0.25,
+    1.15,
+    0.6
+   ],
+   "core": true,
+   "title": "Drawing the silk",
+   "jp": "帛紗を取る",
+   "ro": "fukusa o toru",
+   "how": "The left hand draws the fukusa from the obi, clamped near one corner so a short tail shows past the fingers.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2b",
+   "step": 2,
+   "t0": 11.6,
+   "t1": 12.9,
+   "key": 12.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.4,
+    0.85,
+    0.55
+   ],
+   "core": true,
+   "title": "Pinching the far corner",
+   "jp": "角をつまむ",
+   "ro": "kado o tsumamu",
+   "how": "The right hand comes over the left and pinches 3 cm inside the far corner, back of the hand up.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2c",
+   "step": 2,
+   "t0": 12.9,
+   "t1": 16.35,
+   "key": 15.7,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.85,
+    1.25,
+    0.95
+   ],
+   "core": true,
+   "faceOn": 0.8,
+   "title": "Diagonal upright",
+   "jp": "帛紗を立てる",
+   "ro": "fukusa o tateru",
+   "how": "Lift with the right hand until the diagonal stands straight up: right hand above, left below, the cloth hanging as a triangle.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2d",
+   "step": 2,
+   "t0": 16.35,
+   "t1": 19.55,
+   "key": 18.9,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -1.1,
+    1.15,
+    0.6
+   ],
+   "core": true,
+   "title": "Folding in the sail",
+   "jp": "折り込む",
+   "ro": "orikomu",
+   "how": "The left hand takes the near edge; its fingers fold the loose corner over and the thumb presses the crease.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2e",
+   "step": 2,
+   "t0": 19.55,
+   "t1": 21.35,
+   "key": 21,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.8,
+    1,
+    0.6
+   ],
+   "core": true,
+   "title": "Thumb at the centre",
+   "jp": "親指で押さえる",
+   "ro": "oyayubi de osaeru",
+   "how": "Put the left thumb on the centre of the cloth and turn the left palm up.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2f",
+   "step": 2,
+   "t0": 21.35,
+   "t1": 23.55,
+   "key": 23,
+   "look": [
+    "handL",
+    "fukusa"
+   ],
+   "cam": [
+    -0.3,
+    0.6,
+    0.5
+   ],
+   "core": true,
+   "title": "Fold in half",
+   "jp": "半分に畳む",
+   "ro": "hanbun ni tatamu",
+   "how": "Bring the far corner down onto the near corner, over the thumb.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2g",
+   "step": 2,
+   "t0": 23.55,
+   "t1": 24.75,
+   "key": 24.3,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.3,
+    0.6,
+    0.45
+   ],
+   "core": true,
+   "title": "The stroke 一",
+   "jp": "一の字",
+   "ro": "ichi no ji",
+   "how": "Draw the right index finger once across the top, like the stroke 一.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2h",
+   "step": 2,
+   "t0": 24.75,
+   "t1": 26.55,
+   "key": 25.9,
+   "look": [
+    "handL",
+    "fukusa"
+   ],
+   "cam": [
+    -0.9,
+    1.25,
+    0.45
+   ],
+   "core": true,
+   "title": "The curl つ",
+   "jp": "つの字",
+   "ro": "tsu no ji",
+   "how": "With the same finger, curl the tail under like the kana つ: the pad now has four layers.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2i",
+   "step": 2,
+   "t0": 26.55,
+   "t1": 28.6,
+   "key": 27.2,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    0,
+    0.9,
+    0.5
+   ],
+   "core": true,
+   "title": "Both palms up",
+   "jp": "両手で持つ",
+   "ro": "ryōte de motsu",
+   "how": "The pad rests on both palms on your midline, between the thumbs; then the right hand takes it, palm down, to wipe.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G2j",
+   "step": 2,
+   "t0": 29.8,
+   "t1": 32.9,
+   "key": 30.7,
+   "look": [
+    "natsume"
+   ],
+   "cam": [
+    -0.3,
+    1,
+    0.45
+   ],
+   "track": "fixed",
+   "trail": {
+    "o": "fukusa",
+    "t0": 30.2,
+    "t1": 32.45
+   },
+   "core": true,
+   "title": "Purifying the natsume",
+   "jp": "棗を清める",
+   "ro": "natsume o kiyomeru",
+   "how": "Hold the natsume up in the left hand and wipe its lid in a こ shape: across the far side, across the near side, then once over the middle toward you.",
+   "rate": 0.5
+  },
+  {
+   "id": "G2k",
+   "step": 2,
+   "t0": 33.6,
+   "t1": 39.1,
+   "key": 35.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.85,
+    1.2,
+    0.95
+   ],
+   "rate": 0.25,
+   "core": true,
+   "faceOn": 0.8,
+   "title": "Folding again",
+   "jp": "捌き直し",
+   "ro": "sabaki-naoshi",
+   "how": "Fold the fukusa again in the same order, a little faster, and rest it on the left palm.",
+   "track": "follow"
+  },
+  {
+   "id": "G2l",
+   "step": 2,
+   "t0": 39.45,
+   "t1": 43.3,
+   "key": 40.7,
+   "look": [
+    "chashaku"
+   ],
+   "cam": [
+    0,
+    0.85,
+    0.5
+   ],
+   "track": "fixed",
+   "trail": {
+    "o": "fukusa",
+    "t0": 40.3,
+    "t1": 42.45
+   },
+   "core": true,
+   "title": "Purifying the scoop",
+   "jp": "茶杓を清める",
+   "ro": "chashaku o kiyomeru",
+   "how": "Hold the scoop still in the right hand; the left hand, with the folded fukusa wrapped round it, wipes from the node to the tip, three times.",
+   "rate": 0.5
+  },
+  {
+   "id": "G3a",
+   "step": 3,
+   "t0": 2,
+   "t1": 5,
+   "key": 3.7,
+   "look": [
+    "handL",
+    "hishaku"
+   ],
+   "cam": [
+    0.4,
+    1.2,
+    0.65
+   ],
+   "core": true,
+   "title": "Ladle like a mirror",
+   "jp": "鏡柄杓",
+   "ro": "kagami-bishaku",
+   "how": "Hold the ladle upright in the left hand in front of your chest, the cup at the top facing you like a hand mirror.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3b",
+   "step": 3,
+   "t0": 5,
+   "t1": 8.6,
+   "key": 6.6,
+   "look": [
+    "handR",
+    "kamaLid"
+   ],
+   "cam": [
+    0.2,
+    1,
+    0.6
+   ],
+   "core": true,
+   "title": "Opening the kettle",
+   "jp": "釜の蓋を取る",
+   "ro": "kama no futa o toru",
+   "how": "Lay the folded fukusa over the hot lid's knob, lift the lid with the right hand, palm down, and rest it on the lid rest.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3c",
+   "step": 3,
+   "expr": {
+    "t0": "T+3",
+    "t1": "T+6.4",
+    "key": "T+5.8"
+   },
+   "look": [
+    "handR",
+    "hishaku"
+   ],
+   "cam": [
+    -0.5,
+    0.9,
+    0.65
+   ],
+   "core": true,
+   "title": "Ladling hot water",
+   "jp": "湯を汲む",
+   "ro": "yu o kumu",
+   "how": "Hold the ladle by the end of its handle, dip the cup into the kettle and lift it out full and level.",
+   "t0": 16.5,
+   "t1": 19.9,
+   "key": 19.3,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3d",
+   "step": 3,
+   "expr": {
+    "t0": "T+8",
+    "t1": "T+11",
+    "key": "T+9.2"
+   },
+   "look": [
+    "hishaku",
+    "bowl"
+   ],
+   "cam": [
+    -0.45,
+    1,
+    0.55
+   ],
+   "core": true,
+   "title": "Warming the bowl",
+   "jp": "湯を注ぐ",
+   "ro": "yu o sosogu",
+   "how": "Bring the full ladle level over the bowl and tip the cup gently so the hot water runs in.",
+   "t0": 21.5,
+   "t1": 24.5,
+   "key": 22.7,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3e",
+   "step": 3,
+   "expr": {
+    "t0": "L.end+1",
+    "t1": "L.end+10",
+    "key": "L.end+3.5"
+   },
+   "look": [
+    "handR",
+    "bowl"
+   ],
+   "cam": [
+    -0.3,
+    1,
+    0.55
+   ],
+   "core": true,
+   "title": "Checking the whisk",
+   "jp": "茶筅通し",
+   "ro": "chasen-tōshi",
+   "how": "With the left hand steadying the bowl, lift the whisk from the warm water twice to look at its tines, then swish it lightly.",
+   "t0": 28.5,
+   "t1": 37.5,
+   "key": 31,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3f",
+   "step": 3,
+   "expr": {
+    "t0": "L.end+11",
+    "t1": "L.end+17",
+    "key": "L.end+14.7"
+   },
+   "look": [
+    "handL",
+    "bowl"
+   ],
+   "cam": [
+    0.9,
+    1.05,
+    0.6
+   ],
+   "core": true,
+   "title": "Emptying the bowl",
+   "jp": "湯を捨てる",
+   "ro": "yu o suteru",
+   "how": "Take the bowl in the left hand and pour the water into the kensui beside your left knee.",
+   "t0": 38.5,
+   "t1": 44.5,
+   "key": 42.2,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G3g",
+   "step": 3,
+   "expr": {
+    "t0": "L.end+17",
+    "t1": "L.end+23.5",
+    "key": "L.end+20.5"
+   },
+   "look": [
+    "handR",
+    "bowl"
+   ],
+   "cam": [
+    0,
+    0.7,
+    0.5
+   ],
+   "core": false,
+   "title": "Wiping the bowl",
+   "jp": "茶巾で拭く",
+   "ro": "chakin de fuku",
+   "how": "Wipe round the rim and the inside of the bowl with the chakin in your right hand, turning the bowl as you go.",
+   "t0": 44.5,
+   "t1": 51,
+   "key": 48,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G4a",
+   "step": 4,
+   "t0": 1.5,
+   "t1": 6,
+   "key": 4,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.5,
+    1.15,
+    0.5
+   ],
+   "core": true,
+   "title": "Opening the natsume",
+   "jp": "棗の蓋を取る",
+   "ro": "natsume no futa o toru",
+   "how": "Hold the natsume in the left hand and, keeping the scoop in your right fingers, lift the lid and set it down beside the bowl.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G4b",
+   "step": 4,
+   "t0": 6,
+   "t1": 11,
+   "key": 10.4,
+   "look": [
+    "natsume",
+    "bowl"
+   ],
+   "cam": [
+    -0.5,
+    0.85,
+    0.6
+   ],
+   "track": "fixed",
+   "core": true,
+   "title": "Scooping the matcha",
+   "jp": "抹茶をすくう",
+   "ro": "matcha o sukuu",
+   "how": "Dip the scoop into the natsume held in your left hand, lift one full scoop and turn it over into the bowl.",
+   "rate": 0.5
+  },
+  {
+   "id": "G4c",
+   "step": 4,
+   "t0": 11,
+   "t1": 14.6,
+   "key": 13.8,
+   "look": [
+    "natsume",
+    "bowl"
+   ],
+   "cam": [
+    -0.5,
+    0.85,
+    0.6
+   ],
+   "track": "fixed",
+   "core": false,
+   "title": "One and a half scoops",
+   "jp": "一杓半",
+   "ro": "isshaku-han",
+   "how": "Take a second, half scoop the same way: one and a half scoops make one bowl of thin tea.",
+   "rate": 0.5
+  },
+  {
+   "id": "G4d",
+   "step": 4,
+   "t0": 14.6,
+   "t1": 16.5,
+   "key": 15.6,
+   "look": [
+    "handR",
+    "chashaku"
+   ],
+   "cam": [
+    -0.3,
+    1.1,
+    0.4
+   ],
+   "core": true,
+   "title": "Tapping the scoop",
+   "jp": "茶杓を打つ",
+   "ro": "chashaku o utsu",
+   "how": "Tap the scoop lightly on the rim of the bowl so the last of the powder drops in.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G4e",
+   "step": 4,
+   "t0": 16.5,
+   "t1": 20.5,
+   "key": 18.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.5,
+    1.1,
+    0.55
+   ],
+   "core": false,
+   "title": "Closing the natsume",
+   "jp": "蓋を閉める",
+   "ro": "futa o shimeru",
+   "how": "Put the lid back on the natsume with the scoop still in your right fingers, then return the natsume to its place.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G5a",
+   "step": 5,
+   "expr": {
+    "t0": "T+1.2",
+    "t1": "T+6.4",
+    "key": "T+5.8"
+   },
+   "look": [
+    "handR",
+    "hishaku"
+   ],
+   "cam": [
+    -0.5,
+    0.9,
+    0.65
+   ],
+   "core": true,
+   "title": "Ladling hot water",
+   "jp": "湯を汲む",
+   "ro": "yu o kumu",
+   "how": "Take the ladle from the kettle by the end of its handle, dip the cup and lift it out full.",
+   "t0": 1.7,
+   "t1": 6.9,
+   "key": 6.3,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G5b",
+   "step": 5,
+   "expr": {
+    "t0": "T+8",
+    "t1": "T+11",
+    "key": "T+9.3"
+   },
+   "look": [
+    "hishaku",
+    "bowl"
+   ],
+   "cam": [
+    -0.45,
+    1,
+    0.55
+   ],
+   "core": true,
+   "title": "Pouring part of it",
+   "jp": "湯を注ぐ",
+   "ro": "yu o sosogu",
+   "how": "Tip the ladle over the bowl and pour in only part of the water, about 60 millilitres.",
+   "t0": 8.5,
+   "t1": 11.5,
+   "key": 9.8,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G5c",
+   "step": 5,
+   "expr": {
+    "t0": "T+11",
+    "t1": "T+14.5",
+    "key": "T+13.9"
+   },
+   "look": [
+    "handR",
+    "hishaku"
+   ],
+   "cam": [
+    -0.6,
+    1,
+    0.65
+   ],
+   "core": true,
+   "title": "Returning the rest",
+   "jp": "残りを釜に戻す",
+   "ro": "nokori o kama ni modosu",
+   "how": "Carry the ladle back and pour the rest into the kettle, so no water is wasted.",
+   "t0": 11.5,
+   "t1": 15,
+   "key": 14.4,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G5d",
+   "step": 5,
+   "expr": {
+    "t0": "T+14.5",
+    "t1": "L.end-1",
+    "key": "L.holdEnd"
+   },
+   "look": [
+    "handR",
+    "hishaku"
+   ],
+   "cam": [
+    -0.3,
+    0.95,
+    0.6
+   ],
+   "core": true,
+   "title": "Resting the ladle",
+   "jp": "置き柄杓",
+   "ro": "oki-bishaku",
+   "how": "Lay the ladle across the kettle mouth with its handle toward you, then let go and bring your hand back to your lap.",
+   "t0": 15,
+   "t1": 17,
+   "key": 16.5,
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G6a",
+   "step": 6,
+   "t0": 1.5,
+   "t1": 3,
+   "key": 2.4,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.4,
+    1,
+    0.6
+   ],
+   "core": false,
+   "title": "Taking the whisk",
+   "jp": "茶筅を取る",
+   "ro": "chasen o toru",
+   "how": "Steady the bowl with the left hand and bring the whisk in with the right, turning it tines down into the tea.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G6b",
+   "step": 6,
+   "t0": 3,
+   "t1": 14,
+   "key": 8,
+   "look": [
+    "bowl",
+    "chasen"
+   ],
+   "cam": [
+    0,
+    0.35,
+    0.45
+   ],
+   "track": "fixed",
+   "trail": {
+    "o": "chasenTips",
+    "span": 0.6
+   },
+   "core": true,
+   "title": "Whisking",
+   "jp": "茶を点てる",
+   "ro": "cha o tateru",
+   "how": "Hold the bowl with the left hand and whisk briskly from the wrist, to and fro in an M shape, keeping the tines just off the bottom.",
+   "rate": 0.5
+  },
+  {
+   "id": "G6c",
+   "step": 6,
+   "t0": 14,
+   "t1": 18.8,
+   "key": 16.5,
+   "look": [
+    "bowl",
+    "chasen"
+   ],
+   "cam": [
+    -0.3,
+    0.75,
+    0.5
+   ],
+   "track": "fixed",
+   "trail": {
+    "o": "chasenTips",
+    "span": 1.7
+   },
+   "core": true,
+   "title": "Finishing the froth",
+   "jp": "仕上げ",
+   "ro": "shiage",
+   "how": "Slow down and move the whisk in gentle circles over the surface to even out the foam.",
+   "rate": 0.5
+  },
+  {
+   "id": "G6d",
+   "step": 6,
+   "t0": 18.8,
+   "t1": 20.6,
+   "key": 19.6,
+   "look": [
+    "handR",
+    "bowl"
+   ],
+   "cam": [
+    -0.3,
+    1,
+    0.55
+   ],
+   "core": true,
+   "title": "Lifting the whisk",
+   "jp": "茶筅を上げる",
+   "ro": "chasen o ageru",
+   "how": "Bring the whisk to the centre of the bowl and lift it straight up out of the foam.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G7a",
+   "step": 7,
+   "t0": 1,
+   "t1": 5,
+   "key": 4,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    -0.45,
+    1.25,
+    0.5
+   ],
+   "core": true,
+   "title": "Bowl on the left palm",
+   "jp": "茶碗を左手にのせる",
+   "ro": "chawan o hidarite ni noseru",
+   "how": "Take the bowl with the right hand and rest it on the flat left palm, the right hand steadying its side.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G7b",
+   "step": 7,
+   "t0": 5,
+   "t1": 9.5,
+   "key": 8.4,
+   "look": [
+    "bowl"
+   ],
+   "cam": [
+    -0.2,
+    0.6,
+    0.45
+   ],
+   "track": "fixed",
+   "core": true,
+   "title": "Turning the bowl",
+   "jp": "茶碗を回す",
+   "ro": "chawan o mawasu",
+   "how": "Turn the bowl clockwise with the right fingers in two quarter turns, so its front faces the guest.",
+   "rate": 0.5
+  },
+  {
+   "id": "G7c",
+   "step": 7,
+   "t0": 11,
+   "t1": 13.5,
+   "key": 13,
+   "look": [
+    "handL",
+    "handR",
+    "bowl"
+   ],
+   "cam": [
+    0,
+    1,
+    0.55
+   ],
+   "core": true,
+   "title": "Offering the bowl",
+   "jp": "茶碗を出す",
+   "ro": "chawan o dasu",
+   "how": "Lower the bowl with both hands and set it down in front of the guest, its front facing them.",
+   "track": "follow",
+   "rate": 0.5
+  },
+  {
+   "id": "G7d",
+   "step": 7,
+   "t0": 15,
+   "t1": 20.5,
+   "key": 17.6,
+   "look": [
+    "handL",
+    "handR"
+   ],
+   "cam": [
+    0,
+    0.8,
+    0.7
+   ],
+   "alt": [
+    -1.5,
+    1.45,
+    1.2,
+    {
+     "dy": 0.45,
+     "fov": 50
+    }
+   ],
+   "altName": "Posture",
+   "core": false,
+   "title": "Light bow",
+   "jp": "草のお辞儀",
+   "ro": "sō no ojigi",
+   "how": "Rest only your fingertips on the tatami beside your knees and bow slightly while the guest drinks.",
+   "track": "follow",
+   "rate": 0.5
+  }
+ ],
+ "guest": [
+  {
+   "stage": {
+    "phase": 0
+   },
+   "label": "Greet with the fan",
+   "content": {
+    "type": "flipbook",
+    "of": "G0b",
+    "view": "alt"
+   },
+   "caption": "As {teacher} did it",
+   "title": "Bow with the fan",
+   "jp": "扇子を前に置く",
+   "ro": "sensu o mae ni oku",
+   "how": "Lay your closed fan across the tatami in front of your knees, put your hands down behind it and bow."
+  },
+  {
+   "stage": {
+    "phase": 1
+   },
+   "label": "Take the sweet",
+   "content": {
+    "type": "none",
+    "why": "the sweet-cut animation already moves the main camera to a close-up (71-sweet-cut.js, r 0.29)"
+   },
+   "title": "Eating the sweet",
+   "jp": "お菓子をいただく",
+   "ro": "okashi o itadaku",
+   "how": "Take one sweet onto your kaishi, cut it with the kuromoji and eat it in three bites."
+  },
+  {
+   "stage": {
+    "phase": 2
+   },
+   "label": "(whisk game)",
+   "content": {
+    "type": "flipbook",
+    "of": "G6b"
+   },
+   "caption": "As {teacher} did it",
+   "title": "Whisk like this",
+   "jp": "茶を点てる",
+   "ro": "cha o tateru",
+   "how": "Keep the whisk upright and move only your wrist: quick strokes to and fro, then one slow circle."
+  },
+  {
+   "stage": {
+    "drink": 0
+   },
+   "label": "Bow",
+   "content": {
+    "type": "flipbook",
+    "of": "G7d",
+    "view": "alt"
+   },
+   "caption": "As {teacher} did it",
+   "title": "Receiving the tea",
+   "jp": "お点前頂戴いたします",
+   "ro": "otemae chōdai itashimasu",
+   "how": "Rest your fingertips on the tatami, bow slightly and say Otemae chōdai itashimasu."
+  },
+  {
+   "stage": {
+    "drink": 1
+   },
+   "label": "Lift the bowl",
+   "content": {
+    "type": "flipbook",
+    "of": "G7a"
+   },
+   "caption": "As {teacher} did it",
+   "title": "Bowl on the left palm",
+   "jp": "押しいただく",
+   "ro": "oshi-itadaku",
+   "how": "Pick the bowl up with your right hand, rest it on your left palm and raise it a little in thanks."
+  },
+  {
+   "stage": {
+    "drink": 2
+   },
+   "label": "Turn it",
+   "content": {
+    "type": "live",
+    "look": [
+     "bowl"
+    ],
+    "cam": [
+     0,
+     0.5,
+     0.45
+    ],
+    "arrow": "cw",
+    "highlight": "front",
+    "flipbook": "G7b"
+   },
+   "title": "Turning the bowl",
+   "jp": "茶碗を回す",
+   "ro": "chawan o mawasu",
+   "how": "With your right fingers, turn the bowl clockwise in two small steps, so you do not drink from its front."
+  },
+  {
+   "stage": {
+    "drink": 3
+   },
+   "label": "Sip",
+   "content": {
+    "type": "none",
+    "why": "Look into bowl (drinkView) is already the close-up"
+   },
+   "title": "Three sips",
+   "jp": "いただく",
+   "ro": "itadaku",
+   "how": "Drink in about three sips; a small slurp on the last one tells the host you have finished."
+  },
+  {
+   "stage": {
+    "drink": 4
+   },
+   "label": "Wipe the rim",
+   "content": {
+    "type": "diagram",
+    "svg": "wipe-rim",
+    "frames": 2,
+    "why": "the guest has no 3D hands"
+   },
+   "title": "Wiping the rim",
+   "jp": "飲み口を清める",
+   "ro": "nomikuchi o kiyomeru",
+   "how": "Wipe where your lips touched with your thumb and index finger, then wipe your fingers on your kaishi."
+  },
+  {
+   "stage": {
+    "drink": 5
+   },
+   "label": "Turn it back",
+   "content": {
+    "type": "flipbook",
+    "of": "G7b",
+    "reverse": true
+   },
+   "caption": "As {teacher} did it, played backwards",
+   "title": "Turning it back",
+   "jp": "茶碗を戻す",
+   "ro": "chawan o modosu",
+   "how": "Turn it back in two small steps, so its front faces you again."
+  },
+  {
+   "stage": {
+    "drink": 6
+   },
+   "label": "Place and admire",
+   "content": {
+    "type": "live",
+    "look": [
+     "bowl"
+    ],
+    "cam": [
+     0,
+     1.2,
+     0.4
+    ],
+    "still": true,
+    "highlight": "front"
+   },
+   "title": "Looking at the bowl",
+   "jp": "拝見",
+   "ro": "haiken",
+   "how": "Set it down outside your mat and look closely at its shape, glaze and foot."
+  },
+  {
+   "stage": {
+    "drink": 7
+   },
+   "label": "Thank the host",
+   "content": {
+    "type": "flipbook",
+    "of": "G7b"
+   },
+   "caption": "As {teacher} did it",
+   "title": "Returning the bowl",
+   "jp": "ごちそうさまでした",
+   "ro": "gochisōsama deshita",
+   "how": "Turn the bowl so its front faces the host, then bow and say Gochisōsama deshita."
+  },
+  {
+   "stage": {
+    "drink": 8
+   },
+   "label": "(end card)",
+   "content": {
+    "type": "none",
+    "why": "the end card is open"
+   },
+   "title": "",
+   "jp": "",
+   "ro": "",
+   "how": ""
+  }
+ ]
+}

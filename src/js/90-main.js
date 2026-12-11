@@ -34,6 +34,12 @@ function frame() {
   if (hideBody) { AVATAR.headG.visible=false; AVATAR.trunkG.visible=false; }
   renderer.render(scene, camera);
   if (hideBody) { AVATAR.headG.visible=true; AVATAR.trunkG.visible=true; }
+  // the gesture close-up: after the main pass and with her whole body visible (56-closeups)
+  try {
+    closeupFrame();
+  } catch (e) {
+    if (!frame.cuErr) console.error('close-up:', (frame.cuErr = e));
+  }
   requestAnimationFrame(frame);
 }
 // one tick of everything except drawing
@@ -178,6 +184,7 @@ window.__sado = {
     return window.__sado.body();
   },
   cam,
+  closeup: CU_API, // the gesture close-ups: state(), stats(), gestures(step), setTier(tier), setOn(on), still(step, id)
   dbg: () => ({ phase, busy, tw: tweens.length, sw: O.sweets[0].position.toArray(), ka: O.kaishi.position.toArray() }),
   rig: RIG,
   O,

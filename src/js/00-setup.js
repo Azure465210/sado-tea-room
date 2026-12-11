@@ -24,7 +24,7 @@ canvas.addEventListener('wheel',()=>{masterView=false;},{passive:true});
 const PRESETS = {
   guest: { target: [0, 0.3, 0.4], theta: 0, phi: 1.05, r: 2.0 },
   close: { target: [0, 0.1, 0.42], theta: 0.4 * MX, phi: 0.95, r: 0.8 },
-  folding: { target: [-0.02, 0.47, 0.17], theta: -0.75 * MX, phi: 1.1, r: 0.98 }, // her front-right: the flap side of the hanging cloth, the top of the pad
+  folding: { target: [-0.02, 0.47, 0.17], theta: 0.85 * MX, phi: 1.2, r: 0.98 }, // her front-right, a little higher: the hanging triangle face-on (it was almost edge-on from her front-left), the top of the pad
   master: { target: [0, 0.375, 0.205], theta: Math.PI, phi: 0.582, r: 0.541, fov: 60 }, // her own eyes, looking down at her hands
   top: { target: [0, 0.1, 0.3], theta: 0, phi: 0.25, r: 1.8 },
 };
@@ -42,7 +42,8 @@ function applyCam() {
 function goCam(name) {
   stopDrinkView();
   masterView = name === 'master';
-  const p = name === 'close' && step === 2 ? PRESETS.folding : PRESETS[name];
+  // Close-up: during a key gesture, that gesture's own close-up camera (56-closeups), else the folding view or the plain close-up
+  const p = closeupGoCam(name) || (name === 'close' && step === 2 ? PRESETS.folding : PRESETS[name]);
   cam.goal = { target: new THREE.Vector3(...p.target), theta: p.theta, phi: p.phi, r: p.r };
   cam.fov = p.fov || null; // a preset may ask for its own lens
   resize();

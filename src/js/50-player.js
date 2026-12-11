@@ -480,7 +480,11 @@ document.getElementById('start').addEventListener('click', () => {
   setVoice(voiceStart.checked); // this click is the gesture browsers need before they will speak (setVoice wakes the output)
   paused = false;
   const changed = setTeacher(intro.pick);
-  try { history.replaceState(null, '', '#' + new URLSearchParams({ teacher: TEACHER.id })); } catch (e) {}
+  try {
+    const q = new URLSearchParams(location.hash.slice(1)); // keep the other settings in the address (#closeups=off, ...)
+    q.set('teacher', TEACHER.id);
+    history.replaceState(null, '', '#' + q);
+  } catch (e) {}
   if (!intro.entered) loadStep(0);
   else if (changed) {
     loadStep(0);

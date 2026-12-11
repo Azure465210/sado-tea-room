@@ -249,6 +249,25 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #bottom .q button{font-size:.8rem;padding:8px}
 #bottom .q button:focus-visible{outline:2px solid var(--matcha);outline-offset:-2px}
 @media(max-width:520px){#bottom #ask{max-height:140px}#bottom{gap:5px;padding-bottom:8px}#bottom .sub{padding:8px 12px}#bottom #qs{gap:5px}}
+/* gesture close-up: a card whose picture area stays transparent (the 3D close-up is drawn there on the canvas, behind the card) */
+#closeup{z-index:2;pointer-events:auto;margin:0;left:0;top:0;width:240px;display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 6px 22px #0003;transition:left .25s,top .25s,width .25s}
+#closeup[hidden],#closeupChip[hidden],#closeupChip [hidden]{display:none}
+#closeup .cu-pic{all:unset;display:block;width:100%;aspect-ratio:4/3;cursor:pointer;box-sizing:border-box;border-radius:11px 11px 0 0}
+#closeup .cu-pic:focus-visible{outline:3px solid var(--matcha);outline-offset:-3px}
+#closeup figcaption{background:var(--panel-solid);padding:6px 10px 8px;display:grid;gap:2px;font-size:.8rem;line-height:1.35;min-width:0}
+#closeup .cu-t b{font-weight:600}
+#closeup .cu-t [lang="ja"]{font-family:var(--display);font-weight:700;color:var(--muted);margin-left:2px}
+#closeup .cu-ro{color:var(--muted);font-style:italic;font-size:.74rem}
+#closeup .cu-how{color:var(--ink);font-size:.78rem}
+#closeup .cu-min{position:absolute;top:6px;right:6px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:rgba(20,28,24,.55);color:#fff;font:600 1rem/1 var(--body);cursor:pointer;display:grid;place-items:center}
+#closeup .cu-swap{animation:cuSwap .45s ease}
+@keyframes cuSwap{0%{opacity:.15}100%{opacity:1}}
+#closeupChip{z-index:2;pointer-events:auto;left:0;top:0;display:flex;gap:2px;align-items:center;background:var(--panel-solid);border:1px solid var(--line);border-radius:999px;padding:2px;box-shadow:0 4px 14px #0002;max-width:calc(100vw - 32px)}
+#closeupChip button{all:unset;box-sizing:border-box;cursor:pointer;padding:6px 11px;border-radius:999px;font:600 .78rem var(--body);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#closeupChip .cu-chip-x{padding:6px 9px;background:var(--matcha-soft)}
+#closeupChip button:focus-visible{outline:2px solid var(--matcha);outline-offset:1px}
+@media (max-width:639px){#closeup .cu-how,#closeup .cu-ro{display:none}#closeup figcaption{padding:4px 8px 6px;font-size:.74rem}}
+@media (prefers-reduced-motion:reduce){#closeup,#closeupChip{transition:none}#closeup .cu-swap{animation:none}}
 </style>
 <!--@SELECTOR_CSS@-->
 </head>
@@ -273,6 +292,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="tbtn" id="camMaster" aria-pressed="false">Master's view</button>
     <button class="tbtn" id="camBowl" aria-pressed="false" hidden>Look into bowl</button>
     <button class="tbtn" id="motionBtn" aria-pressed="true" title="Pictures: the host holds each pose like a picture and switches to the next. Smooth: continuous movement.">Motion: pictures</button>
+    <button class="tbtn" id="closeupBtn" aria-pressed="true" title="Auto: a small live close-up of the hands appears during each key gesture. Off: no automatic close-ups.">Close-ups: auto</button>
     <button class="tbtn" id="voice" aria-pressed="false">Voice: off</button>
     <button class="tbtn" id="guestToggle">Guest</button>
   </div>
@@ -336,6 +356,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="btn primary" id="next">Next</button>
   </div>
 </div>
+
+<!-- the gesture close-up (56-closeups.js): the picture area is transparent; the 3D close-up is drawn into it on the canvas -->
+<figure id="closeup" class="ui" aria-label="Gesture close-up" hidden>
+  <button class="cu-pic" id="closeupPic" type="button"></button>
+  <figcaption id="closeupCap"><span class="cu-t"><b id="closeupTitle"></b> <span id="closeupJp" lang="ja"></span></span><span class="cu-ro" id="closeupRo"></span><span class="cu-how" id="closeupHow"></span></figcaption>
+  <button class="cu-min" id="closeupMin" type="button" aria-label="Minimise the close-up for this step" title="Minimise">–</button>
+</figure>
+<div id="closeupChip" class="ui" hidden><button class="cu-chip-main" id="closeupChipMain" type="button"><span aria-hidden="true">▶ </span>Close-up: <span id="closeupChipText"></span></button><button class="cu-chip-x" id="closeupChipExpand" type="button" aria-label="Show the close-up picture" title="Show the picture" hidden>⤢</button></div>
+<div id="closeupLive" class="sr" aria-live="polite"></div>
 
 <div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
   <div class="card">

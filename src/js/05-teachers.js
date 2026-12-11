@@ -57,6 +57,7 @@ const TEACHERS = {
     lang: 'ja',
     art: IFU_ART,
     fukusa: '#5b3a7a', // purple: the men's colour
+    closeupFill: 0.35, // a soft light on the gesture close-ups' camera: his dark talon hands read against the dark robe
     // Japanese; a man's voice if there is one, otherwise a lower pitch (see 06-tts). Speaks the `yomi` text.
     voice: { lang: 'ja', tag: 'ja-JP', rate: 0.95, pitch: 0.85, hint: /keita|ichiro|daichi|naoki|otoya|hattori|male|男性/i },
     alt: 'Urone If: a chimera born of data, in a brown hat with a dark feather, a brown beak mask with a brass lens, cream fur, a maroon scarf, a ragged dark cape and a brown kimono whose sleeves end in wing feathers (fan-made model based on the official design)',

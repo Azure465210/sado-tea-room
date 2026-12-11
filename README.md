@@ -45,6 +45,7 @@ On iPhone and iPad, iOS 16.4 and later play the narration in silent mode. Older 
 - **`30-utensils.js`, `40-choreography.js`:** the utensils, and the 9 `STEPS` (timed holds, poses, lines and questions).
 - **`50-player.js`:** UI, the selector mount (`SadoSelector.mountSelector`), teacher switching, voice controls.
 - **`55-poses.js`, `60-pointer.js`, `70-guest.js`, `90-main.js`:** pose strip, pointer/whisk game, guest part, main loop.
+- **`56-closeups.js`:** the gesture close-ups: a live inset of the hands during each key gesture (the `gestures` of each step in `40-choreography.js`).
 
 ## Build and test
 Use Node.js 24 and npm from the project folder.
@@ -128,7 +129,7 @@ Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tool
 ## Known limits and things not verified
 - Narration waits for complete synthesis and speech before the next cue, including the final line of a section.
 - Guest drinking restores visible tea, lowers its level over three sips, and automatically enables **Look into bowl**. Other camera buttons or dragging return to free viewing.
-- Tests: `node tools/teachers-test.js`, `node tools/narration-test.js`, and `node tools/drink-view-test.js`.
+- Tests: `node tools/teachers-test.js`, `node tools/narration-test.js`, `node tools/drink-view-test.js` and `node tools/closeup-test.js`.
 - **Fukusa.**
   - **At the obi.** The 27 × 30 cm silk is worn at the left hip as a diagonal triangle folded in two: over the top of the obi for Shizue, under the lower edge for Urone If.
   - **Opening it.** The left index and middle fingers draw it out near the near-left corner, leaving a short tail. The right hand comes over the left with the back of the hand up and the forearm level, and pinches 3 cm inside the far-right corner between the thumb and the side of the index finger. It lifts while the left wrist turns over. The packet opens until the diagonal stands vertical, right hand above and left hand below, with the cloth hanging from it as a triangle. The hanging cloth is turned 15° to her left of straight ahead, so the right forearm, coming across from her right elbow, can hold the corner without bending the wrist.
@@ -138,6 +139,11 @@ Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tool
   - **Sources.** The sequence follows Urasenke practice notes (warigeiko pages and videos, read only as search summaries). Hand angles, heights and timing are modelled. [Video reference](https://www.youtube.com/watch?v=kmw29BVt_bs).
   - **Checks.** Run `node tools/fukusa-test.js` to check folds, pinches, layer order and seeking. `--browser dist/sado-tea-room.html` also checks, for both teachers, the real fingers on the cloth, every finger capsule against the cloth, and the drawn cloth's and wrists' continuity at 60 fps (including the hand-overs to the tracks).
 - Lesson controls and key poses are under the Settings gear; questions remain at the bottom. Folding pose replays open a camera framing the hands and silk.
+- **Gesture close-ups.**
+  - **What it shows.** Each host step lists its key gestures (`gestures` in `40-choreography.js`: a time window, the points to frame, a camera, the title, the Japanese term and a one-sentence how-to). While the lesson is inside a core gesture's window, a small inset in a free corner shows that gesture from its own camera, with motion trails for the こ wipe, the scoop wipes and the final whisk circle. It is the same animation seen by a second camera, so it is always in step with the main view, for both teachers. Settings → **Close-ups: auto/off** (also `#closeups=off` in the address); the **Close-up** camera button now opens the active gesture's camera.
+  - **Cost.** A second camera renders into a small picture at most every 50 ms and only when something changed. A software renderer (SwiftShader, llvmpipe) shows the gesture's key moment as a still instead; on a GPU the tier steps down if the inset costs too much. `#closeuptier=live` fixes the tier for screenshots and tests.
+  - **Checks.** `node tools/closeup-test.js` (in `npm test`) checks every gesture's window, look points, camera ranges and text, that the step 4 and 6 windows move with `T`, and the list against `tools/closeup-gestures.json`. Debug hook: `__sado.closeup` (`state()`, `stats()`, `gestures(step)`, `setTier(tier)`, `setOn(on)`, `still(step, id)`).
+  - **Honest limits.** The hands are the modelled rig, not a recording of a real teacher.
 - The instructor list shows all characters without gender labels. The metadata still guides its order and browser voice matching.
 - For static hosting, build the selector and run `node tools/build.js --public`. Upload the contents of `dist/online` together, with `index.html` at the site root. That copy ships its own Three.js file and credits.
 - Settings provides **Master's view** (her own eyes, a 60° lens) for inspecting the folding sequence. The fingers are placed on the cloth by the same finger kinematics the avatar draws; arm heights are modelled.
