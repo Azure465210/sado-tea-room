@@ -61,9 +61,8 @@ CUG.stages = GUEST_CLOSEUPS.map((c) => ({
   look: (c.content && c.content.look) || ['bowl'],
   cam: (c.content && c.content.cam) || [0, 0.5, 0.45],
 }));
-// the bowl's front mark gets its own material, so lighting it for the close-up leaves the clay of the other utensils alone
+// the bowl's front (the pale glaze drip): where it is, and a light on it for the close-up
 const cugMark = O.bowl.userData.frontMark || null;
-if (cugMark) cugMark.material = cugMark.material.clone();
 const cugBowlView = () => document.documentElement.classList.contains('bowl-view');
 
 // ---- flipbooks ----
@@ -175,12 +174,9 @@ function cugLive(g, ct, now) {
   if ((key === CUG.renderKey && cuPictureIsLive()) || (once && !settled)) return;
   if (!once && !cuPictureDue(now)) return;
   const mark = ct.highlight === 'front' && cugMark;
-  if (mark) {
-    mark.material.emissive.setHex(0xffb020);
-    mark.material.emissiveIntensity = 0.8;
-  }
+  if (mark) mark.light(true);
   cuRenderPicture(target, ct.cam[0], ct.cam[1], ct.cam[2], now);
-  if (mark) mark.material.emissive.setHex(0);
+  if (mark) mark.light(false);
   CUG.renderKey = key;
   CU.stats.guestRenders++;
   cugMarks(ct);
@@ -197,13 +193,10 @@ function cugBowlNow(ct) {
   CUG.cam.updateProjectionMatrix();
   cuPlaceCam(CUG.cam, target, ct.cam[0], ct.cam[1], ct.cam[2]);
   const mark = ct.highlight === 'front' && cugMark;
-  if (mark) {
-    mark.material.emissive.setHex(0xffb020);
-    mark.material.emissiveIntensity = 0.8;
-  }
+  if (mark) mark.light(true);
   cuHideTrails();
   cuSnap(CUG.cam, c.getContext('2d'), 0, 0, CUG.W, CUG.H);
-  if (mark) mark.material.emissive.setHex(0);
+  if (mark) mark.light(false);
   return c;
 }
 // the ring round the front mark and the arrow round the bowl, placed where the close-up camera sees them
@@ -214,8 +207,9 @@ function cugMarks(ct) {
       return pv.project(CU.cam).clone();
     };
   if (ct.highlight === 'front' && cugMark) {
-    const m = at(0, 0.055, -0.064),
-      out = at(0, 0.055, -0.2), // a point further out along the mark's facing
+    const [fx, fy, fz] = cugMark.at,
+      m = at(fx, fy, fz),
+      out = at(fx, fy, fz - 0.136), // a point further out along the front's facing
       facing = out.z < m.z; // the mark faces the camera: the outward point is nearer
     const show = facing && Math.abs(m.x) < 0.95 && Math.abs(m.y) < 0.95;
     CUG.front.hidden = !show;
