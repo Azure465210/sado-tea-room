@@ -393,18 +393,35 @@ const fukusaTarget = new Float32Array(FUK_MESH.n * 3); // the exact target, befo
 fukusaGeometry.setAttribute('position', fukusaPositions);
 fukusaGeometry.setAttribute('normal', fukusaNormals);
 fukusaGeometry.setIndex(new THREE.BufferAttribute(FUK_MESH.index, 1));
+// how far each point of the flat silk is from its nearest open edge (metres): the shader draws a thin darker hem there
+const fukusaEdge = new Float32Array(FUK_MESH.n);
+for (let i = 0; i < FUK_MESH.n; i++) fukusaEdge[i] = Math.min(FUK_HALF_WIDTH - Math.abs(FUK_MESH.mx[i]), FUK_HALF_LENGTH - Math.abs(FUK_MESH.mz[i]));
+fukusaGeometry.setAttribute('edge', new THREE.BufferAttribute(fukusaEdge, 1));
 fukusaGeometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0.25);
 O.fukusa.geometry.dispose();
 O.fukusa.geometry = fukusaGeometry;
 O.fukusa.frustumCulled = false;
-// two-sided silk: the back of the cloth reads a little darker, so the folds are legible
+// two-sided silk: the back of the cloth reads a little darker, so the folds are legible. A 1.2 mm darker hem runs along the
+// open edges, so in a close-up the cloth reads as sewn silk, not paper; seen from afar it thins to a faint outline. The low
+// roughness gives the silk a soft sheen.
 function fukusaPatchMaterial(m) {
   m.side = THREE.DoubleSide;
-  m.roughness = 0.45;
+  m.roughness = 0.38;
+  m.extensions = { derivatives: true }; // fwidth on WebGL 1
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb *= gl_FrontFacing ? 1.0 : 0.82;');
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float edge;\nvarying float vEdge;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvEdge = edge;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vEdge;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n\tdiffuseColor.rgb *= gl_FrontFacing ? 1.0 : 0.82;\n' +
+          '\tfloat hemW = fwidth(vEdge), hem = (1.0 - smoothstep(0.0012 - 0.5 * hemW, 0.0012 + 0.5 * hemW, vEdge)) * clamp(0.0012 / max(hemW, 1e-7), 0.0, 1.0);\n' +
+          '\tdiffuseColor.rgb *= 1.0 - 0.3 * hem;',
+      );
   };
-  m.customProgramCacheKey = () => 'fukusa-two-sided';
+  m.customProgramCacheKey = () => 'fukusa-two-sided-hem';
   m.needsUpdate = true;
   return m;
 }
