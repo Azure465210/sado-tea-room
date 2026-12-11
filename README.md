@@ -91,7 +91,7 @@ node tools/shot.js ...                                               # screensho
 Each flow test takes about 4–5 minutes on a slow CPU. Debug hooks: `window.__sado` (e.g. `__sado.go(step, t)`,
 `__sado.setTeacher(id)`).
 
-Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tools/render-shizue-ja.mjs` (a local VOICEVOX engine). The header of each file lists its commands. Both set every clip to −16 LUFS and encode it as MP3, 48 kbps, 24 kHz; `--only-missing` renders only the lines that have no clip yet. The Japanese clips in `src/data/` are still the earlier, quieter 32 kbps render (the page levels them while playing). Render them all again, without `--only-missing`, when the engine is available.
+Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tools/render-shizue-ja.mjs` (a local VOICEVOX engine). The header of each file lists its commands. Both set every clip to −16 LUFS and encode it as MP3, 48 kbps, 24 kHz; `--only-missing` renders only the lines that have no clip yet. The Japanese clips were made with VOICEVOX 0.26.2, style 14.
 
 ## Characters (see `selector/src/data/characters.ts` and `docs/roster-contract.md`)
 | id | Name | Engine | Gender | Role |
