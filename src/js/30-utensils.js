@@ -195,6 +195,12 @@ function setTeaFill(amount) {
   tip.position.set(0, 0.006, -0.085);
   tip.rotation.x = 0.5;
   g.add(tip);
+  // the node (fushi) in the middle: a slightly raised, darker ridge across the strip. The right hand holds the scoop on the
+  // handle side of it, and the fukusa wipes from the node to the tip.
+  const node = mesh(new THREE.CylinderGeometry(1, 1, 0.0094, 12), new THREE.MeshStandardMaterial({ color: 0xa8875a, roughness: 0.6 }), { shadow: false });
+  node.rotation.z = Math.PI / 2;
+  node.scale.set(0.0028, 1, 0.0018);
+  g.add(node);
   O.chashaku = g;
   stage.add(g);
 }
