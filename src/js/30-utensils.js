@@ -136,13 +136,36 @@ function setTeaFill(amount) {
   });
   handle.position.y = 0.028;
   g.add(handle);
-  const tines = mesh(new THREE.CylinderGeometry(0.026, 0.013, 0.05, 18, 1, true), M.bambooLight);
-  tines.material = tines.material.clone();
-  tines.material.side = THREE.DoubleSide;
-  tines.material.transparent = true;
-  tines.material.opacity = 0.85;
+  // the tines: a striped texture (no image file), solid at the binding and with gaps widening toward the tips, so the whisk
+  // reads as rows of thin bamboo tines; an inner row stands inside the outer one. Alpha to coverage keeps them opaque (no
+  // sorting) with soft edges.
+  const tc = document.createElement('canvas');
+  tc.width = 256;
+  tc.height = 64;
+  const td = tc.getContext('2d'),
+    TN = 48,
+    tw = 256 / TN;
+  for (let i = 0; i < TN; i++) {
+    const x = (i + 0.5) * tw;
+    td.fillStyle = ['#ffffff', '#ece5d6', '#f6f1e6'][i % 3];
+    td.beginPath();
+    td.moveTo(x - 0.17 * tw, 0);
+    td.lineTo(x + 0.17 * tw, 0);
+    td.lineTo(x + 0.5 * tw, 52);
+    td.lineTo(x + 0.5 * tw, 64);
+    td.lineTo(x - 0.5 * tw, 64);
+    td.lineTo(x - 0.5 * tw, 52);
+    td.fill();
+  }
+  const tineMat = new THREE.MeshStandardMaterial({ color: M.bambooLight.color, roughness: 0.7, map: new THREE.CanvasTexture(tc), side: THREE.DoubleSide, alphaTest: 0.35, alphaToCoverage: true });
+  tineMat.map.wrapS = THREE.RepeatWrapping;
+  const tines = mesh(new THREE.CylinderGeometry(0.026, 0.013, 0.05, 24, 1, true), tineMat);
   tines.position.y = 0.08;
   g.add(tines);
+  const inner = mesh(new THREE.CylinderGeometry(0.017, 0.011, 0.044, 18, 1, true), tineMat, { shadow: false });
+  inner.position.y = 0.077;
+  inner.rotation.y = 0.07;
+  g.add(inner);
   const core = mesh(new THREE.CylinderGeometry(0.004, 0.01, 0.05, 8), M.bamboo);
   core.position.y = 0.08;
   g.add(core);
