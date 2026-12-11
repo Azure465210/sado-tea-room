@@ -820,6 +820,16 @@ function makeAvatar(teacher) {
     const h = m.clone();
     h.color = m.color; // shared, so the portrait's cheek colour (set when it loads) reaches the hands too
     h.vertexColors = true;
+    if (TALON) {
+      // a faint warm rim where the surface turns away from the eye, so the dark talons stand out against the dark robe
+      h.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vec3(0.11, 0.085, 0.06) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.5);',
+        );
+      };
+      h.customProgramCacheKey = () => 'talon-rim';
+    }
     return h;
   };
   const HM = { hand: handMat(MAT.hand) };
