@@ -228,8 +228,9 @@ const STEPS=[
   tracks:[{o:'handL',p:'pos',k:[[0.5,...HL],[1.5,-0.09,0.07,0.42],[21,-0.09,0.07,0.42],[22,...HL]]},
           {o:'handR',p:'pos',k:[[0.5,...HR],[1.5,0.24,0.1,0.44],[3,0.0,0.12,0.42],[19,0.0,0.12,0.42],[19.8,0.0,0.22,0.42],[21,0.24,0.1,0.44],[22,...HR]]},
           {o:'chasen',p:'pos',k:[[1.5,...R.chasen.pos],[1.9,0.24,0.16,0.44],[2.65,-0.02,0.16,0.42],[3,-0.02,0.04,0.42],[19,-0.02,0.04,0.42],[19.8,-0.02,0.16,0.42],[20.6,0.24,0.16,0.44],[21,...R.chasen.pos]]},
+          // the M: a fast stroke away and back (5 Hz) while the whisk drifts slowly from side to side (0.9 Hz), so the tine tips zig-zag
           {o:'chasen',p:'pos',osc:{axis:'z',amp:0.022,freq:5,t0:3,t1:14}},{o:'handR',p:'pos',osc:{axis:'z',amp:0.022,freq:5,t0:3,t1:14}},
-          {o:'chasen',p:'pos',osc:{axis:'x',amp:0.01,freq:5,t0:3,t1:14,phase:1.2}},{o:'chasen',p:'rot',osc:{axis:'x',amp:0.22,freq:5,t0:3,t1:14,phase:1.57}},{o:'chasen',p:'rot',osc:{axis:'x',amp:0.12,freq:0.6,t0:14.5,t1:18.5,phase:1.57}},
+          {o:'chasen',p:'pos',osc:{axis:'x',amp:0.013,freq:0.9,t0:3,t1:14}},{o:'handR',p:'pos',osc:{axis:'x',amp:0.013,freq:0.9,t0:3,t1:14}},{o:'chasen',p:'rot',osc:{axis:'x',amp:0.22,freq:5,t0:3,t1:14,phase:1.57}},{o:'chasen',p:'rot',osc:{axis:'x',amp:0.12,freq:0.6,t0:14.5,t1:18.5,phase:1.57}},
           {o:'chasen',p:'pos',osc:{axis:'x',amp:0.02,freq:0.6,t0:14.5,t1:18.5}},{o:'chasen',p:'pos',osc:{axis:'z',amp:0.02,freq:0.6,t0:14.5,t1:18.5,phase:1.57}},
           {o:'handR',p:'pos',osc:{axis:'x',amp:0.02,freq:0.6,t0:14.5,t1:18.5}},{o:'handR',p:'pos',osc:{axis:'z',amp:0.02,freq:0.6,t0:14.5,t1:18.5,phase:1.57}},
           {o:'torso',p:'rot',k:[[1.5,0,0,0],[3,0.2,0,0],[19.8,0.2,0,0],[21.5,0,0,0]]},
