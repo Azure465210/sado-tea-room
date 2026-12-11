@@ -1,5 +1,5 @@
 // ---------- utensils ----------
-// chawan group with liquids; the "front" mark faces the host (-z) while tea is made
+// chawan group with liquids; the "front" (a pale glaze drip) faces the host (-z) while tea is made
 {
   const g = new THREE.Group();
   const bowl = lathe(
@@ -23,10 +23,68 @@
   );
   bowl.material = bowl.material.clone();
   bowl.material.side = THREE.DoubleSide;
+  // the front: a pale glaze that has run over the rim in three drips, so the turning of the front can be followed from the
+  // guest's seat. It is painted into the glaze: a small texture over the front of the lathe (u 0.5 faces -z), clamped so
+  // the rest of the bowl keeps the plain glaze (linear texels, so the glaze colour stays exactly as it was)
+  {
+    const W = 256,
+      H = 256,
+      U0 = 0.375,
+      U1 = 0.625,
+      V0 = 0.25,
+      V1 = 0.625;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const d = c.getContext('2d');
+    // outer wall height y -> lathe v (profile points 2, 3, 4 are at y 0.02, 0.05, 0.08); then into canvas pixels
+    const vy = (y) => (y < 0.05 ? 2 + (y - 0.02) / 0.03 : 3 + (y - 0.05) / 0.03) / 8;
+    const px = (u) => ((u - U0) / (U1 - U0)) * W,
+      py = (v) => (1 - (v - V0) / (V1 - V0)) * H;
+    d.fillStyle = '#5a3a2a';
+    d.fillRect(0, 0, W, H);
+    const drip = (grow) => {
+      // a pool along the rim (over the lip and a little inside) with a wavy lower edge
+      const wave = [[0.452, 0.0752], [0.462, 0.0712], [0.476, 0.0735], [0.49, 0.07], [0.504, 0.0728], [0.517, 0.0695], [0.531, 0.0722], [0.548, 0.0752]];
+      d.beginPath();
+      d.moveTo(px(0.452) - grow, py(0.585) - grow);
+      d.lineTo(px(0.548) + grow, py(0.585) - grow);
+      d.lineTo(px(0.548) + grow, py(vy(0.0752)));
+      for (let i = wave.length - 2; i >= 0; i--) {
+        const [u0, y0] = wave[i + 1],
+          [u1, y1] = wave[i];
+        d.quadraticCurveTo(px((u0 + u1) / 2), py(vy(Math.min(y0, y1) - 0.0012)) + grow, px(u1), py(vy(y1)) + grow);
+      }
+      d.lineTo(px(0.452) - grow, py(0.585) - grow);
+      d.fill();
+      // three runs of different lengths, narrowing as they go and ending in a bead
+      for (const [u, y, w] of [[0.468, 0.044, 5.2], [0.499, 0.032, 6.8], [0.529, 0.05, 4.6]]) {
+        const top = py(vy(0.0715)),
+          end = py(vy(y)),
+          x = px(u);
+        d.beginPath();
+        d.moveTo(x - w - grow, top);
+        d.quadraticCurveTo(x - 0.55 * w - grow, (top + end) / 2, x - 0.6 * w - grow, end);
+        d.lineTo(x + 0.6 * w + grow, end);
+        d.quadraticCurveTo(x + 0.55 * w + grow, (top + end) / 2, x + w + grow, top);
+        d.fill();
+        d.beginPath();
+        d.arc(x, end, 0.85 * w + grow, 0, Math.PI * 2);
+        d.fill();
+      }
+    };
+    d.fillStyle = '#8f7a62'; // the thin glaze at the edge
+    drip(2);
+    d.fillStyle = '#d8ccb4';
+    drip(0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.repeat.set(1 / (U1 - U0), 1 / (V1 - V0));
+    t.offset.set(-U0 / (U1 - U0), -V0 / (V1 - V0));
+    bowl.material.map = t;
+    bowl.material.color.set(0xffffff);
+  }
   g.add(bowl);
-  const mark = mesh(new THREE.BoxGeometry(0.022, 0.035, 0.004), M.clay, { shadow: false });
-  mark.position.set(0, 0.055, -0.064);
-  g.add(mark);
   const water = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.012, 24), M.water, { shadow: false });
   water.position.y = 0.03;
   water.visible = false;
