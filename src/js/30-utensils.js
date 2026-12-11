@@ -25,8 +25,9 @@
   bowl.material.side = THREE.DoubleSide;
   // the front: a pale glaze that has run over the rim in three drips, so the turning of the front can be followed from the
   // guest's seat. It is painted into the glaze: a small texture over the front of the lathe (u 0.5 faces -z), clamped so
-  // the rest of the bowl keeps the plain glaze (linear texels, so the glaze colour stays exactly as it was)
-  {
+  // the rest of the bowl keeps the plain glaze (linear texels, so the glaze colour stays exactly as it was). The drink-view
+  // test loads this part without a page, so there the bowl stays plain.
+  if (typeof document !== 'undefined') {
     const W = 256,
       H = 256,
       U0 = 0.375,
