@@ -89,7 +89,8 @@ const cuReduce = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce
 const _cuV = new THREE.Vector3(),
   _cuV2 = new THREE.Vector3(),
   _cuSize = new THREE.Vector2();
-// slow replay hooks in here (play(g) / stop()); until it exists the picture button only shows the close-up
+// slow replay hooks in here: {play(g), stop(), active(), state()} with g a gesture object of the current step; until it
+// exists the picture button only shows the close-up and the chip opens the picture
 let closeupReplay = null;
 
 // ---- settings: Close-ups auto / off ----
@@ -955,7 +956,10 @@ const CU_API = {
     rt: CU.rt ? [CU.rtW, CU.rtH, CU.rtMS ? 'msaa' : 'plain'] : null,
   }),
   gestures: (i) => ((STEPS[i] && STEPS[i].gestures) || []).map((g) => ({ ...g, step: i })),
-  play: (id) => (closeupReplay ? closeupReplay.play(id) : false),
+  play: (id) => {
+    const g = (STEPS[step].gestures || []).find((x) => x.id === id) || CU.g;
+    return closeupReplay && g ? closeupReplay.play(g) : false;
+  },
   stop: () => (closeupReplay ? closeupReplay.stop() : false),
   setTier: (x) => {
     if (x != null && !CU_TIERS.includes(x)) return false;
