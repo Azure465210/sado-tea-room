@@ -525,7 +525,8 @@ Object.assign(Participant.prototype, {
     const c = qs[0];
     st.asked.push(c.name);
     const before = this.t();
-    const a = await this.use(c, 'I wanted to know more about this step');
+    // strict: a question is pressed for an answer, so only an effect of the question itself counts (see act())
+    const a = await this.use(c, 'I wanted to know more about this step', { strict: true });
     if (a.unreachable || a.gone) return;
     // the answer: the new text that appeared when I asked
     // (new text in the question's own panel, or else the new text nearest to the question)
@@ -655,14 +656,30 @@ Object.assign(Participant.prototype, {
     }
     this.note('poses', { what: `${poses.length} pose pictures were within reach: ${poses.map((c) => label(c)).join(' | ')}`.slice(0, 600) });
     const pick = [...new Set([0, Math.floor(poses.length / 2), poses.length - 1])].slice(0, this.fast ? 1 : 3);
+    const num = (x) => Number((/^pose (\d+)/i.exec(x.name) || [])[1]) || 0;
     for (const i of pick) {
-      const c = this.S.reach.find((x) => x.name === poses[i].name) || poses[i];
-      const r = await this.use(c, 'I wanted to see this moment again');
+      let c = this.S.reach.find((x) => x.name === poses[i].name) || poses[i],
+        r = await this.use(c, 'I wanted to see this moment again');
       if (r && r.moved) {
         // the row of pictures had moved on with the lesson: one that is in view now, once
         const S2 = await this.look(),
           now = S2.reach.find((x) => /^pose \d+/i.test(x.name) && x.hit === 'ok');
-        if (now) await this.use(now, 'the row of pose pictures had moved, so I took one that was in view');
+        if (now) {
+          c = now;
+          r = await this.use(now, 'the row of pose pictures had moved, so I took one that was in view');
+        }
+      }
+      if (r && r.dead) {
+        // A picture that jumps to the moment the lesson is at already shows nothing. Before it is called a dead
+        // button, the picture furthest from it in the step is tried: if that one jumps, the first was not dead.
+        const S2 = await this.look({ noShot: true }),
+          far = S2.reach.filter((x) => /^pose \d+/i.test(x.name) && x.name !== c.name && x.hit === 'ok').sort((x, y) => Math.abs(num(y) - num(c)) - Math.abs(num(x) - num(c)))[0];
+        const r2 = far ? await this.use(far, `nothing I could tie to ${q(label(c))} had happened, so I tried the pose picture furthest from it`) : null;
+        if (r2 && r2.changed) {
+          r.dead = false;
+          r.sameMoment = label(far);
+          this.note('pose-same-moment', { what: `${q(label(c))} changed nothing that I could tie to it, but ${q(label(far))} did jump (${r2.effect}), so the pose pictures work; a jump to a moment the lesson is at already shows nothing`, label: c.name });
+        }
       }
       await this.idle(this.fast ? 0.6 : 4);
     }
@@ -1040,7 +1057,7 @@ Object.assign(Participant.prototype, {
       if (lost.length) {
         const a0 = lost[0],
           by = a0.seesPicture ? (a0.reachesText ? `the box of the words ${q(a0.reachesText)}` : a0.reaches) : a0.sees;
-        this.note('blocked-spot', { what: `${by} lies on ${Math.round(share * 100)} % of the bowl in the picture and takes my ${touch ? 'touches' : 'pointer'} there${free.length ? '; the rest of the bowl is free' : ''}`, at: [Math.round(patch.x), Math.round(patch.y)], by, share: round(share, 2), freePart: free.length > 0, invisible: !!a0.seesPicture });
+        this.note('blocked-spot', { what: `${by} lies on ${Math.round(share * 100)} % of the tea in the bowl in the picture and takes my ${touch ? 'touches' : 'pointer'} there${free.length ? '; the rest of the tea is free' : ''}`, at: [Math.round(patch.x), Math.round(patch.y)], by, share: round(share, 2), freePart: free.length > 0, invisible: !!a0.seesPicture });
       }
       if (free.length) {
         const cx = free.reduce((s, f) => s + f[0], 0) / free.length,

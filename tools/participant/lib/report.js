@@ -154,7 +154,6 @@ function narrative(log, persona) {
       case 'outside-link':
         E.push(Object.assign(base, { text: `I saw ${e.what}. I stay in the lesson, so I did not press it.` }));
         break;
-      case 'no-video': // (said by the 'demonstration' entry beside it)
       case 're-aimed':
       case 'seen':
       case 'waited':
@@ -174,6 +173,7 @@ function narrative(log, persona) {
         const after = lines.filter((l) => l.after && l.after.n === e.n && !(log.answers || []).some((x) => Math.abs(x.t - (l.start || 0)) < 3 && /\?$/.test(a.label || '')));
         let s = `I ${a.verb} ${a.label ? q(a.label) : ''}`.trim() + (a.why ? `, because ${a.why}` : '') + '.';
         if (a.dead) s += ` Nothing happened that I could tie to it (I watched for ${a.waited == null ? 1.8 : a.waited} s).`;
+        if (a.sameMoment) s += ` Nothing changed that I could tie to it (I watched for ${a.waited == null ? 1.8 : a.waited} s); ${q(a.sameMoment)}, which I clicked next, did jump.`;
         if (a.unreachable) s += ' I could not reach it.';
         if (after.length && !/\?$/.test(a.label || '')) s += ' ' + speechFacts(after).replace(' with the caption', '').replace(/ \d+(\.\d+)? s after the caption/, '');
         E.push(Object.assign(base, { text: s, shot: a.shot, priority: a.dead ? 1 : 2 }));
@@ -216,6 +216,7 @@ function narrative(log, persona) {
       case 'end':
         E.push(Object.assign(base, { text: `That window was the end of the lesson. Its buttons: ${e.controls.map(q).join(', ')}.`, priority: 1 }));
         break;
+      case 'no-video': // said by the 'demonstration' entry beside it
       case 'dead':
       default:
         break;
@@ -288,7 +289,14 @@ function packet(log, persona, findings) {
     inPacket = new Set(chosen),
     steps = (log.steps || []).slice().sort((a, b) => a.from - b.from),
     L = [];
-  const pic = (n) => (n && inPacket.has(n) ? ` *(picture ${n})*\n\n  ![picture ${n}](${file(n)})` : '');
+  // every picture is shown once; a later line about the same moment only names it
+  const shown = new Set();
+  const pic = (n) => {
+    if (!n || !inPacket.has(n)) return '';
+    if (shown.has(n)) return ` *(picture ${n}, shown above)*`;
+    shown.add(n);
+    return ` *(picture ${n})*\n\n  ![picture ${n}](${file(n)})`;
+  };
   L.push('# One visit to the tea-ceremony lesson, as a simulated participant experienced it');
   L.push('');
   L.push(`**Who I am.** ${persona.who}`);

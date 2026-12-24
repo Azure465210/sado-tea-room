@@ -332,7 +332,10 @@ class Participant {
     for (const b of raw.bars || []) {
       const old = this.bars.get(b.key);
       if (!old || Math.abs(old.value - b.value) > 0.002) {
-        this.bars.set(b.key, { value: b.value, at: now, rect: b.rect, from: old ? old.from : b.value, seen: b.seen });
+        // the last four seconds of a bar that is filling: how fast it runs by itself (see barRate)
+        const hist = old && b.value > old.value ? (old.hist || []).filter((s) => s.t >= now - 4) : [];
+        hist.push({ t: now, v: b.value });
+        this.bars.set(b.key, { value: b.value, at: now, rect: b.rect, from: old ? old.from : b.value, seen: b.seen, hist });
         if (old) this.lastBarMove = now;
       }
     }
@@ -588,6 +591,19 @@ class Participant {
   // ---- what an action did. An effect counts only when it can be tied to the action: a change of the control that was
   // pressed, of its panel, of a window, of the step or of the task, speech that it started or stopped, or something
   // that changed in the very moment of the press. Caption lines and progress bars that were running anyway do not count.
+  // The last kind ("in the moment of the press") is a weak tie and is logged as such (`weak`). Where the participant
+  // knows what a press is for (a question asks for an answer in its own panel) the action is `strict`: weak ties do not
+  // count, so that a panel which the lesson happens to show by itself in that half second cannot hide a dead button.
+  // how fast a bar was filling by itself just now (share of the bar per second; 0 when it stood still)
+  barRate(b) {
+    const now = this.t(),
+      h = (b.hist || []).filter((s) => s.t >= now - 4);
+    if (h.length < 2) return 0;
+    const first = h[0],
+      last = h[h.length - 1];
+    if (now - last.t > 1.5 || last.t - first.t < 0.25 || last.v <= first.v) return 0;
+    return (last.v - first.v) / (last.t - first.t);
+  }
   controlSig(S, c) {
     const x = S && S.controls.find((k) => k.key === c.key);
     if (!x || x.hit === 'offscreen') return 'gone';
@@ -602,6 +618,7 @@ class Participant {
       keys: new Set(S ? S.controls.filter((x) => x.hit === 'ok' || x.hit === 'partly').map((x) => x.key) : []),
       sig: S ? this.signature(S) : '',
       bars: new Map([...this.bars].map(([k, b]) => [k, b.value])),
+      barRates: new Map([...this.bars].map(([k, b]) => [k, this.barRate(b)])),
       barMoving: this.lastBarMove != null && this.t() - this.lastBarMove < 1.5,
       focus: S && S.focus ? S.focus.key : '',
       stage: this.stage ? this.stage.n : null,
@@ -641,19 +658,25 @@ class Participant {
       if (region && e.region === region) return `text changed in the same panel (${q(region)})`;
       // in a task of “Your turn” the text moves on only when the guest does something
       if (inTask) return 'the text of the task changed';
-      if (e.kind === 'text' && !e.withLive && e.t <= a.done + a.slack) return 'other text changed in the moment of the press';
+      // a weak tie: it may as well be something the lesson did by itself just then (see `strict`)
+      if (!desc.strict && e.kind === 'text' && !e.withLive && e.t <= a.done + a.slack) return 'other text changed in the moment of the press';
     }
-    // controls that came or went in the moment of the press (a panel that opened elsewhere)
-    if (look === 0 || this.t() <= a.done + a.slack) {
+    // controls that came or went in the moment of the press (a panel that opened elsewhere): a weak tie, too
+    if (!desc.strict && (look === 0 || this.t() <= a.done + a.slack)) {
       const now = new Set(S.controls.filter((x) => x.hit === 'ok' || x.hit === 'partly').map((x) => x.key));
       if (now.size !== base.keys.size || [...now].some((k) => !base.keys.has(k))) return 'controls came or went in the moment of the press';
     }
-    // a bar that jumped (back, or forward faster than a running step fills it), or that began to move in a task
-    const dt = Math.max(0.2, this.t() - a.t);
+    // a bar that jumped (back, or forward by clearly more than it was filling by itself), or that began to move in a
+    // task. A bar that was running before the press goes on running: what it would have filled anyway in this time
+    // (with the time the machine held the page up, which is made up in one go) is not an effect. Not for a strict action.
+    if (desc.strict) return null;
+    const dt = Math.max(0.2, this.t() - a.t),
+      held = Math.max(0, a.slack - 0.5);
     for (const [k, b] of this.bars) {
       const v0 = base.bars.get(k);
       if (v0 == null) continue;
-      if (b.value < v0 - 0.02 || (b.value - v0 > 0.04 && (b.value - v0) / dt > 0.2)) return 'a progress bar jumped';
+      const own = (base.barRates.get(k) || 0) * (dt + held + 0.3) * 1.5;
+      if (b.value < v0 - 0.02 || (b.value - v0 > Math.max(0.04, own) && (b.value - v0) / dt > 0.2)) return 'a progress bar jumped';
       if (inTask && !base.barMoving && Math.abs(b.value - v0) > 0.005) return 'a bar began to move';
     }
     return null;
@@ -743,6 +766,7 @@ class Participant {
     a.effectAt = round(this.t(), 2);
     a.changed = !!tie;
     if (tie) a.effect = tie;
+    if (tie && /in the moment of the press$/.test(tie)) a.weak = true;
     if (!tie && a.expect) {
       a.dead = true;
       this.note('dead', { n, what: `nothing that I could tie to it happened within ${a.waited} s after I ${desc.verb} ${name ? q(name) : ''}`.trim(), shot: a.shot });

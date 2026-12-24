@@ -263,8 +263,9 @@ async function main() {
           packet = fs.readFileSync(path.join(hand, 'packet.md'), 'utf8');
         const leak = /file:\/\/|127\.0\.0\.1|__sado|debug hook|HTMLAudio|Web Audio|media-element|web-audio|\bclip\d+\b|#[a-z]+[A-Z][A-Za-z]*\b|\.html\b|the line I used|threshold|\bseverity\b|\[(critical|high|medium|low)\]/.exec(packet);
         line(!leak, `${r.name}: the packet names no file, address, element id, internal part or verdict${leak ? ` (found “${leak[0]}”)` : ''}`);
-        const pictures = (packet.match(/!\[picture/g) || []).length;
-        line(pictures >= 20 && pictures <= 70, `${r.name}: the packet shows between 20 and 70 pictures (${pictures}; a real-time run aims at 40 to 70)`);
+        const embeds = packet.match(/!\[picture \d+\]/g) || [],
+          pictures = new Set(embeds).size;
+        line(pictures >= 20 && pictures <= 70 && embeds.length === pictures, `${r.name}: the packet shows between 20 and 70 pictures, each of them once (${pictures} pictures, shown ${embeds.length} times; a real-time run aims at 40 to 70)`);
         const extra = fs.readdirSync(hand).filter((x) => x !== 'packet.md' && x !== 'shots'),
           shown = new Set((packet.match(/shots\/\d+\.png/g) || []).map((x) => x.slice(6))),
           inFolder = fs.readdirSync(path.join(hand, 'shots'));
