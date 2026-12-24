@@ -27,6 +27,7 @@ On iPhone and iPad, iOS 16.4 and later play the narration in silent mode. Older 
 | `vendor/three.min.js` | Three.js r128, used by the tea room. |
 | `selector/` | React 18 + TypeScript + Tailwind 3 + React Three Fiber instructor selector. It builds to `selector/dist/selector.iife.js` and `selector.css`, which are inlined into the page. |
 | `tools/` | Node build and test tools (Playwright). |
+| `tools/cv/` | Python and Node tools that key the fukusa out of a video, measure it and compare a filmed folding with ours. See `tools/cv/README.md`. |
 | `docs/roster-contract.md` | Instructor roster, speech behavior and integration notes. |
 | `docs/teachers-contract.md` | The earlier spec (two teachers, Urone If's voice rules, script schema, TTS behaviour). |
 | `ref/` | `uroneif-official.png` (official Urone If art, used as the look reference), `uploaded.html` and `current.html` (the two original versions this project was built from). |

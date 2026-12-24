@@ -165,14 +165,15 @@ def _circ_range(h, lo_q=3, hi_q=97):
     return int(math.floor(mean + lo)) % 180, int(math.ceil(mean + hi)) % 180, mean % 180
 
 
-def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9):
+def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9, weak=0.55):
     """samples: [(bgr, hsv, neighbourhood mask, hands)]. The fukusa's colour: saturated pixels near the hands are clustered
     (k-means in Lab on a hue-equalised sample, so a dark brown lid and a bright red silk of similar hue fall apart, and a
     small silk next to a large kimono still gets its own cluster); each cluster is scored by its saturation, how much of
     it forms one compact blob, how much of it lies near the hands rather than all over the frame, how often its blob
     touches a hand (it is held; counted with caution when the hands were found in only a few frames), how much its blob
     changes size (the cloth opens and folds; clothes do not), and its share of the hands' neighbourhood. Clusters of the
-    same hue touching the winner (the silk's lit and shaded sides) join it. The HSV key is the winner's hue range and its
+    same hue touching the winner (the silk's lit and shaded sides) join it, and the hue range is then widened a unit at a
+    time, both only while the wider key stays on the cloth. The HSV key is that hue range and the members'
     saturation/value floors."""
     feats, hues = [], []
     labs = []
@@ -283,8 +284,10 @@ def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9):
                     v_min=int(max(v_floor - 10, np.percentile(V, 2) - 15)), exclude_green=greenscreen)
 
     def keyed(model):
-        return [cv2.morphologyEx((soft_key(hsv, model) > 0.5).astype(np.uint8), cv2.MORPH_OPEN, k1)
-                for bgr, hsv, nb, _ in samples]
+        # as the key will run: the strong key plus what the weak one adds where it touches it (hysteresis)
+        wk = dict(model, s_min=int(model['s_min'] * weak), v_min=int(model['v_min'] * weak))
+        return [cv2.morphologyEx((hysteresis(soft_key(hsv, model) > 0.5, soft_key(hsv, wk) > 0.5) > 0).astype(np.uint8),
+                                 cv2.MORPH_OPEN, k1) for bgr, hsv, nb, _ in samples]
 
     def main_blobs(model):
         out = []
@@ -293,16 +296,20 @@ def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9):
             out.append(lab_ == 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])) if n > 1 else None)
         return out
 
-    thin_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(5, int(round(diag * 0.007)) | 1),) * 2)
+    # "thin": gone after an opening about 1.6% of the frame's diagonal wide (17 pixels at 960 x 540: a cord on the obi is
+    # about 10 there)
+    thin_k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (max(5, int(round(diag * 0.016)) | 1),) * 2)
     far_px = max(4.0, diag * 0.01)
+
+    hand_maps = [C.hands_mask(bgr.shape, hands) > 0 if hands else None for bgr, _, _, hands in samples]
 
     def stray(model, cloth):
         """What a wider key picks up besides the cloth (the winner's own main blob in each sample frame), as a share
         of the key's pixels, averaged over the frames: pixels not connected to the cloth (a pattern of nearly the same
-        colour elsewhere), and thin pixels away from it even when they are connected (a cord on the obi that the cloth
-        hangs in front of)."""
+        colour elsewhere), thin pixels away from it even when they are connected (a cord on the obi that the cloth
+        hangs in front of), and pixels on a hand (skin)."""
         shares = []
-        for kk, blob in zip(keyed(model), cloth):
+        for kk, blob, hm in zip(keyed(model), cloth, hand_maps):
             tot = int(kk.sum())
             if not tot or blob is None:
                 continue
@@ -313,7 +320,8 @@ def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9):
             off = (kk > 0) & ~on[lab_]
             away = cv2.distanceTransform((~blob).astype(np.uint8), cv2.DIST_L2, 3) > far_px
             thin = (kk > 0) & (cv2.morphologyEx(kk, cv2.MORPH_OPEN, thin_k) == 0) & away & ~off
-            shares.append(float(off.sum() + thin.sum()) / tot)
+            skin = (kk > 0) & hm & ~blob & ~off & ~thin if hm is not None else np.zeros_like(off)
+            shares.append(float(off.sum() + thin.sum() + skin.sum()) / tot)
         return float(np.mean(shares)) if shares else 1.0
 
     members = [best]
@@ -342,6 +350,16 @@ def pick_hue(samples, s_floor=45, v_floor=40, greenscreen=False, k=9):
         if stray(wider, cloth) <= base + 0.03:
             members.append(c)
             model = wider
+    # The hue range so far follows how k-means happened to cut the silk's lit and shaded sides. Widen it a unit at a
+    # time, up to 6 units each way, for as long as the key stays on the cloth (the same test as above).
+    for key, sgn in (('h_hi', 1), ('h_lo', -1)):
+        ok = 0
+        for nn in range(1, 7):
+            if stray(dict(model, **{key: (model[key] + sgn * nn) % 180}), cloth) > base + 0.02:
+                break
+            ok = nn
+        if ok:
+            model[key] = (model[key] + sgn * ok) % 180
     model.pop('exclude_green')
     model.update(method='auto', clusters=members, stray=round(stray(dict(model, exclude_green=greenscreen), cloth), 4),
                  centres=[[round(float(v), 1) for v in c] for c in centres], candidates=ranked[:6])
@@ -543,8 +561,9 @@ def main(argv=None):
                          'the cloth (under a quarter of its usual size) and the clip has at least 20 sampled frames')
     ap.add_argument('--cut-threads', type=int, default=0, metavar='PX',
                     help="cut away parts of the mask thinner than PX pixels that hang on it by a thread (a cord of the "
-                         "cloth's colour that the cloth passes in front of); try 7 at the default width. Off by default: "
-                         'it also trims the cloth where it is seen edge on')
+                         "cloth's colour that the cloth passes in front of); PX a little more than the cord's width in "
+                         'the processed frame (15 for a cord 10 pixels wide). Off by default: it also trims the cloth '
+                         'where it is seen edge on')
     ap.add_argument('--no-grabcut', action='store_true')
     ap.add_argument('--grabcut-iters', type=int, default=2)
     ap.add_argument('--keep-hands', action='store_true', help='keep the hands in the green-screen video')
@@ -608,7 +627,7 @@ def main(argv=None):
     hue = parse_hue(a.hue)
     if hue is None:
         model = pick_hue([(win[k][2], cv2.cvtColor(win[k][2], cv2.COLOR_BGR2HSV), neighbourhood(first.shape, win_hands[k]),
-                           win_hands[k]) for k in pick], greenscreen=greenscreen)
+                           win_hands[k]) for k in pick], greenscreen=greenscreen, weak=a.weak)
     else:
         model = dict(h_lo=hue[0], h_hi=hue[1], h_feather=6.0, s_min=45, v_min=35, method='given')
         # floors from the given colour's own pixels near the hands
