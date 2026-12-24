@@ -19,6 +19,7 @@
     rest pose & helpers       – REST positions, keyframe sampler, track player (pos / rot / vis / scale / osc)
     STEPS                     – the choreography: one object per step, with lines, tracks, holds and `poses` (the pose pictures)
     step player, pose pictures– UI, Next/Repeat/Back, voice; the strip of pose pictures for each step
+    gesture close-ups         – 56: a live inset of the hands during each key gesture; 57: slow replays; 58: the guest part's stage cards; 59: the Key gestures panel
     guest phases              – fan greeting, sweet, whisking game, drinking sequence, end card
     main loop                 – advance() and frame(); Motion "pictures" holds each key pose and switches, "smooth" moves continuously
   All sizes are in metres (1 unit = 1 m). The host faces +z: her LEFT is +x. The utensils and all tracks live in `stage`, which is mirrored.
@@ -268,6 +269,72 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #closeupChip button:focus-visible{outline:2px solid var(--matcha);outline-offset:1px}
 @media (max-width:639px){#closeup .cu-how,#closeup .cu-ro{display:none}#closeup figcaption{padding:4px 8px 6px;font-size:.74rem}}
 @media (prefers-reduced-motion:reduce){#closeup,#closeupChip{transition:none}#closeup .cu-swap{animation:none}}
+/* the guest part's close-ups (58-closeup-guest.js): a flipbook of the host's demonstration, a drawing, marks over the live bowl */
+#closeup .cu-pic{position:relative;overflow:hidden}
+#closeup.cu-paper .cu-pic{background:#f3eddc}
+#closeup.cu-nopic .cu-pic{display:none}
+#closeup .cu-flip{position:absolute;inset:0;width:100%;height:100%;display:block;background:var(--bg)}
+#closeup .cu-flip.mini{inset:auto 6px 6px auto;width:38%;height:auto;aspect-ratio:4/3;border:2px solid #fff;border-radius:6px;box-shadow:0 2px 8px #0005}
+#closeup .cu-flip-cap{position:absolute;left:6px;bottom:6px;max-width:calc(100% - 12px);padding:2px 7px;border-radius:999px;background:rgba(20,28,24,.62);color:#fff;font:600 .68rem/1.4 var(--body);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#closeup .cu-flip-cap.mini{left:auto;right:6px;bottom:calc(38% + 10px);max-width:38%;white-space:normal;text-align:center;border-radius:6px;font-size:.6rem;line-height:1.3}
+#closeup .cu-svg{position:absolute;inset:0;display:block}
+#closeup .cu-svg svg{width:100%;height:100%;display:block}
+#closeup .cu-front{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border:3px solid #ffd23f;border-radius:50%;box-shadow:0 0 0 1px #3a2a10;pointer-events:none}
+#closeup .cu-front::after{content:"front";position:absolute;left:50%;top:-20px;transform:translateX(-50%);padding:0 5px;border-radius:6px;background:rgba(20,28,24,.62);color:#fff;font:600 .64rem/1.4 var(--body)}
+#closeup .cu-flip[hidden],#closeup .cu-flip-cap[hidden],#closeup .cu-svg[hidden],#closeup .cu-front[hidden]{display:none}
+/* Key gestures: the header button and the panel of cards (57-closeup-replay.js) */
+/* a small triangle ("play") drawn in CSS, so it never turns into an emoji */
+.cu-tri{display:inline-block;width:0;height:0;border-style:solid;border-width:.32em 0 .32em .52em;border-color:transparent transparent transparent currentColor;margin-right:.45em;vertical-align:.02em}
+#closeup .cu-replay-tag{display:none;position:absolute;left:6px;bottom:6px;align-items:center;padding:2px 8px;border-radius:999px;background:rgba(20,28,24,.62);color:#fff;font:600 .68rem/1.4 var(--body);pointer-events:none}
+#closeup.cu-can-replay .cu-replay-tag{display:inline-flex}
+#closeup .cu-replay-tag .cu-tri{margin-right:.4em}
+@media (max-width:639px){#closeup .cu-replay-tag .cu-rt{display:none}#closeup .cu-replay-tag{padding:5px 6px 5px 8px}#closeup .cu-replay-tag .cu-tri{margin-right:0}}
+#gesturesToggle{margin-left:auto;height:42px;padding:0 14px;display:flex;gap:6px;align-items:center;font-size:.85rem}
+#gesturesToggle+#settingsToggle{margin-left:0}
+#gesturesToggle .cu-count{min-width:1.5em;padding:1px 6px;border-radius:999px;background:var(--matcha);color:#fff;font-size:.74rem;font-weight:600;text-align:center}
+#gesturesToggle[aria-expanded="true"]{background:var(--matcha-soft);border-color:var(--matcha)}
+#gesturesPanel{top:calc(var(--top-h,92px) + 8px);left:max(16px,env(safe-area-inset-left,0px));width:min(360px,calc(100vw - 32px));background:var(--panel-solid);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;display:grid;gap:8px;align-content:start;max-height:calc(100% - var(--top-h,92px) - 200px);overflow:auto;z-index:2;box-shadow:0 6px 22px #0002}
+/* a low screen (a phone on its side) has no room between the header and the caption: the panel lies over the caption there */
+@media (max-height:480px){#gesturesPanel{max-height:calc(100% - var(--top-h,60px) - 16px);z-index:4}}
+#gesturesPanel[hidden]{display:none}
+#gesturesPanel .gp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#gesturesPanel h2{margin:0;font-family:var(--display);font-size:1rem}
+#gesturesPanel h2:focus{outline:none}
+#gesturesPanel .gp-honest{margin:0;font-size:.78rem;line-height:1.4;color:var(--muted)}
+#gesturesPanel .gp-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#gesturesPanel .gp-item{display:grid;min-width:0}
+.gcard{all:unset;box-sizing:border-box;cursor:pointer;display:grid;align-content:start;gap:2px;min-width:0;background:var(--panel-solid);border:2px solid var(--matcha);border-radius:10px;overflow:hidden;padding-bottom:6px;font-size:.74rem;line-height:1.35;color:var(--ink)}
+.gcard.extra{border-color:var(--line)}
+.gcard.guest{cursor:default}
+.gcard:focus-visible{outline:3px solid var(--matcha);outline-offset:2px}
+.gcard .gc-pic{position:relative;display:block;aspect-ratio:4/3;background:var(--bg)}
+.gcard canvas{display:block;width:100%;height:100%}
+.gcard .gc-ph{position:absolute;inset:0;display:grid;place-items:center;padding:8px;text-align:center;color:var(--muted);font-weight:600}
+.gcard .gc-pic.ready .gc-ph{display:none}
+.gcard .gc-t,.gcard .gc-ro,.gcard .gc-how,.gcard .gc-go{padding:0 8px}
+.gcard .gc-t{padding-top:4px}
+.gcard .gc-t i{font-style:normal;font-weight:600;color:var(--matcha);margin-right:3px}
+.gcard .gc-t b{font-weight:600}
+.gcard .gc-t [lang="ja"]{display:block;font-family:var(--display);font-weight:700;color:var(--muted)}
+.gcard .gc-ro{color:var(--muted);font-style:italic}
+.gcard .gc-go{color:var(--matcha);font-weight:600;margin-top:2px}
+.gcard .gc-pic svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (max-width:640px){#gesturesPanel .gp-list{grid-template-columns:minmax(0,1fr)}#gesturesToggle{height:36px;padding:0 10px;font-size:.78rem}#gesturesToggle .gt-label{display:none}}
+/* the slow replay's control bar (57-closeup-replay.js); it stands above the caption while a gesture replays */
+#replayBar{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;max-width:720px;width:100%;background:var(--panel-solid);border:1px solid var(--matcha);border-radius:14px;padding:6px 8px}
+#replayBar[hidden]{display:none}
+#replayBar .tbtn{font-size:.8rem}
+#replayBar .tbtn:focus-visible{outline:3px solid var(--matcha);outline-offset:1px}
+#replayBar .rp-sep{width:1px;align-self:stretch;background:var(--line)}
+#rpPlay{display:inline-flex;align-items:center;gap:7px;min-width:5.6em;justify-content:center}
+/* pause: two bars; play: a triangle (drawn, not emoji) */
+#rpPlay .rp-ico{display:inline-block;box-sizing:border-box;width:.62em;height:.76em;border-style:solid;border-color:currentColor;border-width:0 .2em}
+#rpPlay.is-paused .rp-ico{width:0;height:0;border-width:.38em 0 .38em .62em;border-color:transparent transparent transparent currentColor}
+/* while a gesture replays, the questions step aside; on a low screen so do the step's title, the hint and Back / Repeat / Next
+   (the bar's "Back to lesson" stays), so the replay keeps most of the picture */
+html.cu-replay #bottom #ask{display:none}
+@media (max-height:480px){#replayBar{padding:3px 6px;gap:4px}#replayBar .tbtn{padding:4px 9px}html.cu-replay #bottom .ctrl,html.cu-replay .sub .t,html.cu-replay .sub #hint{display:none}}
+@media (max-width:520px){#replayBar{gap:5px;padding:5px 6px}#replayBar .tbtn{padding:6px 10px}#replayBar .rp-sep{display:none}}
 </style>
 <!--@SELECTOR_CSS@-->
 </head>
@@ -276,6 +343,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 
 <div id="top" class="ui">
   <div class="brand"><b>Sado Tea Room</b><span>Usucha · Urasenke style</span></div>
+  <button class="tbtn" id="gesturesToggle" aria-expanded="false" aria-controls="gesturesPanel" title="The key gestures of this step, each with a close-up you can replay slowly (key G)"><span class="gt-ico" aria-hidden="true">✋</span><span class="gt-label">Gestures</span><span class="cu-count" id="gesturesCount">0</span></button>
   <button class="tbtn" id="settingsToggle" aria-label="Settings" aria-expanded="false" aria-controls="settingsPanel"><span aria-hidden="true">⚙</span></button>
 </div>
 
@@ -334,10 +402,27 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 </aside>
 
 
+<aside id="gesturesPanel" class="ui" aria-labelledby="gesturesH" hidden>
+  <div class="gp-head"><h2 id="gesturesH" tabindex="-1">Key gestures</h2><button class="tbtn" id="gesturesClose">Close</button></div>
+  <p class="gp-honest">Animated illustration – ask your teacher to check your own hands.</p>
+  <div class="gp-list" id="gesturesList" role="list" aria-labelledby="gesturesH"></div>
+</aside>
+
 <div id="tip" class="ui" hidden></div>
 
 <div id="bottom" class="ui">
   <div id="meter"><div class="bar"><i id="meterFill"></i></div><span id="meterText">Move your pointer quickly over the bowl to whisk.</span></div>
+  <div id="replayBar" role="toolbar" aria-label="Slow replay" hidden>
+    <button class="tbtn" id="rpPlay" type="button"><span class="rp-ico" aria-hidden="true"></span><span id="rpPlayText">Pause</span></button>
+    <button class="tbtn" id="rpAgain" type="button">Again</button>
+    <span class="rp-sep" aria-hidden="true"></span>
+    <button class="tbtn" id="rpSlow" type="button" aria-pressed="false" aria-label="Speed 0.25 times">0.25×</button>
+    <button class="tbtn" id="rpHalf" type="button" aria-pressed="true" aria-label="Speed 0.5 times">0.5×</button>
+    <button class="tbtn" id="rpAlt" type="button" aria-pressed="false" hidden>Posture</button>
+    <button class="tbtn" id="rpLoop" type="button" aria-pressed="false">Loop</button>
+    <span class="rp-sep" aria-hidden="true"></span>
+    <button class="tbtn" id="rpBack" type="button">Back to lesson</button>
+  </div>
   <div class="sub">
     <div class="t"><span id="stepTitle">Step 1 · Greet the guest</span><span id="stepJp" lang="ja"></span></div>
     <div class="en" id="line" aria-live="polite"></div>
@@ -359,11 +444,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 
 <!-- the gesture close-up (56-closeups.js): the picture area is transparent; the 3D close-up is drawn into it on the canvas -->
 <figure id="closeup" class="ui" aria-label="Gesture close-up" hidden>
-  <button class="cu-pic" id="closeupPic" type="button"></button>
+  <button class="cu-pic" id="closeupPic" type="button"><canvas class="cu-flip" id="closeupFlip" width="320" height="240" aria-hidden="true" hidden></canvas><span class="cu-svg" id="closeupSvg" aria-hidden="true" hidden></span><span class="cu-front" id="closeupFront" aria-hidden="true" hidden></span><span class="cu-flip-cap" id="closeupFlipCap" aria-hidden="true" hidden></span><span class="cu-replay-tag" aria-hidden="true"><span class="cu-tri"></span><span class="cu-rt">Replay slowly</span></span></button>
   <figcaption id="closeupCap"><span class="cu-t"><b id="closeupTitle"></b> <span id="closeupJp" lang="ja"></span></span><span class="cu-ro" id="closeupRo"></span><span class="cu-how" id="closeupHow"></span></figcaption>
   <button class="cu-min" id="closeupMin" type="button" aria-label="Minimise the close-up for this step" title="Minimise">–</button>
 </figure>
-<div id="closeupChip" class="ui" hidden><button class="cu-chip-main" id="closeupChipMain" type="button"><span aria-hidden="true">▶ </span>Close-up: <span id="closeupChipText"></span></button><button class="cu-chip-x" id="closeupChipExpand" type="button" aria-label="Show the close-up picture" title="Show the picture" hidden>⤢</button></div>
+<div id="closeupChip" class="ui" hidden><button class="cu-chip-main" id="closeupChipMain" type="button"><span class="cu-tri" aria-hidden="true"></span>Close-up: <span id="closeupChipText"></span></button><button class="cu-chip-x" id="closeupChipExpand" type="button" aria-label="Show the close-up picture" title="Show the picture" hidden>⤢</button></div>
 <div id="closeupLive" class="sr" aria-live="polite"></div>
 
 <div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">

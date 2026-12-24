@@ -1,7 +1,16 @@
 // Checks of the gesture close-ups' data, without a browser:   node tools/closeup-test.js
+// In the page (framing, layout, replay, guest part …, see tools/closeup-browser.js):
+//   node tools/closeup-test.js --browser dist/sado-tea-room.html
 // It loads the real choreography (only the renderer and texture painting are stubbed, as in tools/collision-audit.js) and
 // checks every host gesture (STEPS[i].gestures, 40-choreography.js) and every guest stage (GUEST_CLOSEUPS) against the
 // close-up rules and against the reference list tools/closeup-gestures.json (the design's measured table).
+if (process.argv.includes('--browser')) {
+  require('./closeup-browser.js')(process.argv.slice(2)).catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+  return;
+}
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path'),
@@ -182,6 +191,20 @@ const HELD_BACK = { G6b: 'trail' }; // G6b ships without its trail until the whi
   const PHASES = list('PHASES'),
     DRINK = list('DRINK');
   const seen = { phase: new Set(), drink: new Set() };
+  // the kinds of picture a stage may name: the entries of CUG_KINDS in 58-closeup-guest.js, each with its four functions
+  const KINDS = (() => {
+    const src = read('src/js/58-closeup-guest.js'),
+      a = src.indexOf('const CUG_KINDS = {'),
+      b = src.indexOf('\n};', a);
+    assert.ok(a >= 0 && b > a, 'CUG_KINDS not found in 58-closeup-guest.js');
+    const body = src.slice(a, b),
+      names = [...body.matchAll(/^  (\w+): \{/gm)].map((m) => m[1]);
+    names.forEach((k, n) => {
+      const part = body.slice(body.indexOf(`\n  ${k}: {`), n + 1 < names.length ? body.indexOf(`\n  ${names[n + 1]}: {`) : body.length);
+      for (const f of ['view', 'open', 'frame', 'picture']) ok(new RegExp(`\\b${f}\\s*[:(]`).test(part), `CUG_KINDS.${k}: no ${f}`);
+    });
+    return names;
+  })();
   ok(GUEST_CLOSEUPS.length === REF.guest.length, `GUEST_CLOSEUPS has ${GUEST_CLOSEUPS.length} stages, the reference ${REF.guest.length}`);
   GUEST_CLOSEUPS.forEach((c, n) => {
     const kind = c.phase != null ? 'phase' : c.drink != null ? 'drink' : null,
@@ -202,7 +225,7 @@ const HELD_BACK = { G6b: 'trail' }; // G6b ships without its trail until the whi
     ok((c.caption || null) === (r.caption || null), `${L}: caption "${c.caption}", the reference "${r.caption}"`);
     for (const k of ['title', 'jp', 'ro', 'how']) ok((c[k] || '') === (r[k] || ''), `${L}: ${k} "${c[k]}", the reference "${r[k]}"`);
     const ct = c.content || {};
-    ok(['flipbook', 'live', 'diagram', 'none'].includes(ct.type), `${L}: content type "${ct.type}"`);
+    ok(KINDS.includes(ct.type), `${L}: content type "${ct.type}" is not a kind in CUG_KINDS (${KINDS.join(', ')})`);
     if (ct.type !== 'none' || c.title) text(L, c);
     for (const id of [ct.type === 'flipbook' && ct.of, ct.flipbook].filter(Boolean)) {
       const e = byId.get(id);
@@ -216,6 +239,21 @@ const HELD_BACK = { G6b: 'trail' }; // G6b ships without its trail until the whi
   });
   for (let k = 0; k < PHASES.length; k++) ok(seen.phase.has(k), `guest phase ${k}: no close-up entry`);
   for (let k = 0; k < DRINK.length; k++) ok(seen.drink.has(k), `guest drink ${k}: no close-up entry`);
+}
+
+// 7. the hooks between the close-up modules (56 inset, 57 replay, 58 guest part, 59 panel): whatever another module calls
+// on a hook is defined by the module that owns it, so a module can be rewritten behind its hook
+for (const [hook, file] of [['closeupReplay', '57-closeup-replay.js'], ['closeupGuest', '58-closeup-guest.js'], ['closeupPanel', '59-closeup-panel.js']]) {
+  const src = read('src/js/' + file),
+    a = src.indexOf(`\n${hook} = {`),
+    b = src.indexOf('\n};', a);
+  ok(a >= 0 && b > a, `${file} does not set ${hook}`);
+  if (a < 0 || b < a) continue;
+  const defined = new Set([...src.slice(a, b).matchAll(/^  (\w+)\s*[:(]/gm)].map((m) => m[1]));
+  for (const f of fs.readdirSync(path.join(root, 'src/js'))) {
+    if (f === file || !f.endsWith('.js')) continue;
+    for (const m of read('src/js/' + f).matchAll(new RegExp(`\\b${hook}\\.(\\w+)`, 'g'))) ok(defined.has(m[1]), `${f} uses ${hook}.${m[1]}, which ${file} does not define`);
+  }
 }
 
 if (fails.length) {

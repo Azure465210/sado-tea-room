@@ -45,7 +45,11 @@ On iPhone and iPad, iOS 16.4 and later play the narration in silent mode. Older 
 - **`30-utensils.js`, `40-choreography.js`:** the utensils, and the 9 `STEPS` (timed holds, poses, lines and questions).
 - **`50-player.js`:** UI, the selector mount (`SadoSelector.mountSelector`), teacher switching, voice controls.
 - **`55-poses.js`, `60-pointer.js`, `70-guest.js`, `90-main.js`:** pose strip, pointer/whisk game, guest part, main loop.
-- **`56-closeups.js`:** the gesture close-ups: a live inset of the hands during each key gesture (the `gestures` of each step in `40-choreography.js`).
+- **`56-closeups.js`, `57-closeup-replay.js`, `58-closeup-guest.js`, `59-closeup-panel.js`:** the gesture close-ups (see "Gesture close-ups" below).
+  - **56:** the live inset of the hands during each key gesture (the `gestures` of each step in `40-choreography.js`), its placement, stills and tiers.
+  - **57:** the slow replay.
+  - **58:** the guest part's stage cards (flipbooks, the guest's bowl, a drawing), behind the small `closeupGuest` interface.
+  - **59:** the Key gestures panel.
 
 ## Build and test
 Use Node.js 24 and npm from the project folder.
@@ -94,6 +98,30 @@ Each flow test takes about 4–5 minutes on a slow CPU. Debug hooks: `window.__s
 
 Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tools/render-shizue-ja.mjs` (a local VOICEVOX engine). The header of each file lists its commands. Both set every clip to −16 LUFS and encode it as MP3, 48 kbps, 24 kHz; `--only-missing` renders only the lines that have no clip yet. The Japanese clips were made with VOICEVOX 0.26.2, style 14.
 
+## Gesture close-ups
+A teacher asked for a close-up of the important gestures at each stage. The lesson makes them from its own animation (a second camera on the same scene), so they are always in step with the main view, for both teachers, and need no video files.
+
+- **Inset.** Each host step lists its key gestures (`gestures` in `40-choreography.js`: a time window, the points to frame, a camera, the title, the Japanese term, rōmaji and a one-sentence how-to; 40 gestures, 35 of them "core"). While the lesson is inside a core gesture's window, a small card in a free corner shows that gesture from its own camera, with motion trails for the こ wipe, the scoop wipes and the final whisk circle. The "–" button turns it into a chip for the rest of the step. The **Close-up** camera button opens the active gesture's camera in the main view.
+- **Replay slowly.** Press the picture, the chip, a card of the list or key **C**. The gesture replays in the main view at ×0.5 (or ×0.25), smooth and silent, with Pause, Again, Loop, a second "Posture" view for the bows, and **Back to lesson**. The lesson then returns exactly to where it was (time, line, caption, camera, Master's view); a line the replay cut off is said again. Next, Back, Repeat, the step pills and the pose pictures end a replay and do their own work.
+- **Key gestures list.** The header's **Gestures** button (key **G**) lists the step's gestures as cards, each with a still made from the scene. A card replays its gesture. Extra gestures (lighter frame) appear only here.
+- **Guest part (step 9).** It has no timeline and the guest has no hands yet, so its cards follow the guest's stages instead: a flipbook of the host's own demonstration ("As Shizue-sensei did it"), the guest's own bowl with a clockwise arrow and its front marked, or a drawing (wiping the rim). The cards never change the scene, so the guest's progress is untouched. All of it lives in `58-closeup-guest.js` behind the `closeupGuest` interface; a stage's `content.type` in `GUEST_CLOSEUPS` picks its kind of picture from `CUG_KINDS`, so one stage at a time can be given another kind later.
+- **Keys.** **G** list, **C** replay. In a replay: **Space** or **K** pause, **1** / **2** speed, **←** / **→** step a quarter second, **Esc** back to the lesson.
+- **Settings.** Settings → **Close-ups: auto / off**, remembered in this browser (`#closeups=off` in the address for a projector). Off stops the automatic inset and its renders; the list, the chips and the replays stay. With reduced motion the cameras cut, trails are drawn complete and flipbooks wait for a press.
+- **Cost.** The inset renders into a small picture at most every 50 ms and only when something changed. A software renderer (SwiftShader, llvmpipe) shows the gesture's key moment as a still instead; on a GPU the tier steps down if the inset costs too much. `#closeuptier=live` fixes the tier for screenshots and tests. Pictures made in the background (stills, flipbook frames, one per frame) wait while a narration line is about to start, so the voice is not late.
+- **Honest limit.** The list says it on screen: "Animated illustration – ask your teacher to check your own hands." The close-ups make the modelled hands larger and slower, not more correct: they are the rig's hands, not a recording of a real teacher.
+
+Checks and the printable sheet:
+```bash
+node tools/closeup-test.js                                        # in npm test: every gesture's window, look points, camera ranges and text; the list against tools/closeup-gestures.json
+```
+```bash
+node tools/closeup-test.js --browser dist/sado-tea-room.html      # in the page, both teachers: framing, line of sight, layout at six sizes, show/hide, replay and its way back, the list, Master's view, the guest part, tiers, reduced motion, names and focus (about 15 minutes on a slow CPU; --teacher shizue --only replay,panel runs a part)
+```
+```bash
+node tools/closeup-sheet.js dist/sado-tea-room.html [out-dir] --pdf   # the gesture sheet for the class, per teacher: gesture-handout-<teacher>.html (A4, pictures inside), a contact sheet per step (<teacher>/step-<n>.png), and the PDF
+```
+The sheet's default folder is `dist/gesture-sheet/` (or `$SADO_SHEET_DIR`). Debug hook: `__sado.closeup` (`state()`, `stats()`, `gestures(step)`, `play(id)`, `stop()`, `setTier(tier)`, `setOn(on)`, `still(step, id)`, `guestStages()`).
+
 ## Characters (see `selector/src/data/characters.ts` and `docs/roster-contract.md`)
 | id | Name | Engine | Gender | Role |
 |---|---|---|---|---|
@@ -129,7 +157,7 @@ Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tool
 ## Known limits and things not verified
 - Narration waits for complete synthesis and speech before the next cue, including the final line of a section.
 - Guest drinking restores visible tea, lowers its level over three sips, and automatically enables **Look into bowl**. Other camera buttons or dragging return to free viewing.
-- Tests: `node tools/teachers-test.js`, `node tools/narration-test.js`, `node tools/drink-view-test.js` and `node tools/closeup-test.js`.
+- Tests: `node tools/teachers-test.js`, `node tools/narration-test.js`, `node tools/fukusa-test.js`, `node tools/drink-view-test.js` and `node tools/closeup-test.js` (all in `npm test`).
 - **Fukusa.**
   - **At the obi.** The 27 × 30 cm silk is worn at the left hip as a diagonal triangle folded in two: over the top of the obi for Shizue, under the lower edge for Urone If.
   - **Opening it.** The left index and middle fingers draw it out near the near-left corner, leaving a short tail. The right hand comes over the left with the back of the hand up and the forearm level, and pinches 3 cm inside the far-right corner between the thumb and the side of the index finger. It lifts while the left wrist turns over. The packet opens until the diagonal stands vertical, right hand above and left hand below, with the cloth hanging from it as a triangle. The hanging cloth is turned 15° to her left of straight ahead, so the right forearm, coming across from her right elbow, can hold the corner without bending the wrist.
@@ -139,11 +167,7 @@ Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tool
   - **Sources.** The sequence follows Urasenke practice notes (warigeiko pages and videos, read only as search summaries). Hand angles, heights and timing are modelled. [Video reference](https://www.youtube.com/watch?v=kmw29BVt_bs).
   - **Checks.** Run `node tools/fukusa-test.js` to check folds, pinches, layer order and seeking. `--browser dist/sado-tea-room.html` also checks, for both teachers, the real fingers on the cloth, every finger capsule against the cloth, and the drawn cloth's and wrists' continuity at 60 fps (including the hand-overs to the tracks).
 - Lesson controls and key poses are under the Settings gear; questions remain at the bottom. Folding pose replays open a camera framing the hands and silk.
-- **Gesture close-ups.**
-  - **What it shows.** Each host step lists its key gestures (`gestures` in `40-choreography.js`: a time window, the points to frame, a camera, the title, the Japanese term and a one-sentence how-to). While the lesson is inside a core gesture's window, a small inset in a free corner shows that gesture from its own camera, with motion trails for the こ wipe, the scoop wipes and the final whisk circle. It is the same animation seen by a second camera, so it is always in step with the main view, for both teachers. Settings → **Close-ups: auto/off** (also `#closeups=off` in the address); the **Close-up** camera button now opens the active gesture's camera.
-  - **Cost.** A second camera renders into a small picture at most every 50 ms and only when something changed. A software renderer (SwiftShader, llvmpipe) shows the gesture's key moment as a still instead; on a GPU the tier steps down if the inset costs too much. `#closeuptier=live` fixes the tier for screenshots and tests.
-  - **Checks.** `node tools/closeup-test.js` (in `npm test`) checks every gesture's window, look points, camera ranges and text, that the step 4 and 6 windows move with `T`, and the list against `tools/closeup-gestures.json`. Debug hook: `__sado.closeup` (`state()`, `stats()`, `gestures(step)`, `setTier(tier)`, `setOn(on)`, `still(step, id)`).
-  - **Honest limits.** The hands are the modelled rig, not a recording of a real teacher.
+- **Gesture close-ups** (section above). Only headless Chromium with a software renderer was used, so the live tiers (`live`, `live-high` with MSAA), the automatic step-down on frame cost and the real frame cost on a GPU are untested. Jumping straight to step 9 makes the guest part's flipbooks in one go (up to 60 small pictures), a short pause on a slow machine; played in order they are made in the background during steps 1, 7 and 8.
 - The instructor list shows all characters without gender labels. The metadata still guides its order and browser voice matching.
 - For static hosting, build the selector and run `node tools/build.js --public`. Upload the contents of `dist/online` together, with `index.html` at the site root. That copy ships its own Three.js file and credits.
 - Settings provides **Master's view** (her own eyes, a 60° lens) for inspecting the folding sequence. The fingers are placed on the cloth by the same finger kinematics the avatar draws; arm heights are modelled.

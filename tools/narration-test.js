@@ -12,6 +12,8 @@ function fixture(voiceOn = true) {
     TTS:{busy:false,talking:false,prefetch(){}},
     ui:{prog:{style:{}},next:{classList:{add(){}}},hint:{}},
     teacherLines:()=>c.STEPS[0].lines,showLine(){},lineTalk(){},
+    // a slow replay of a gesture (57-closeup-replay) runs its own clock instead of the lesson's
+    replay:false,replayed:0,closeupReplayActive:()=>c.replay,closeupReplayAdvance(dt){c.replayed+=dt;},
     speak(line){if(c.voiceOn){assert.equal(c.TTS.busy,false,'must not interrupt a pending job');c.TTS.busy=true;}spoken.push(line);}};
   vm.createContext(c);vm.runInContext(scheduler,c);
   return {c,spoken};
@@ -42,7 +44,15 @@ function fixture(voiceOn = true) {
 {
   const {c,spoken}=fixture();c.paused=true;c.advance(10);assert.equal(c.t,0);assert.deepEqual(spoken,[]);
 }
-console.log('PASS: slow synthesis, speech, sentence gaps, final-line completion, muted playback, voice-off recovery, pause.');
+{
+  // a slow replay: the lesson's clock stands still and no line is shown or said; afterwards the lesson goes on where it was
+  const {c,spoken}=fixture();c.advance(1);c.TTS.busy=false;
+  c.replay=true;c.advance(5);
+  assert.equal(c.t,1);assert.equal(c.lineIdx,1);assert.deepEqual(spoken,['first']);assert.equal(c.replayed,5);
+  c.paused=true;c.advance(5);assert.equal(c.replayed,5,'the teacher page pauses a replay too');c.paused=false;
+  c.replay=false;c.advance(1);assert.deepEqual(spoken,['first','second']);
+}
+console.log('PASS: slow synthesis, speech, sentence gaps, final-line completion, muted playback, voice-off recovery, pause, slow replay.');
 
 // ---- 06-tts narration output, with a fake Web Audio implementation ----
 // One AudioContext for the visit, a keep-alive while the voice is on and the page is visible, one buffer source per

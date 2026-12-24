@@ -27,6 +27,7 @@
   const mark = mesh(new THREE.BoxGeometry(0.022, 0.035, 0.004), M.clay, { shadow: false });
   mark.position.set(0, 0.055, -0.064);
   g.add(mark);
+  g.userData.frontMark = mark; // the guest part's close-ups light it (58-closeup-guest)
   const water = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.012, 24), M.water, { shadow: false });
   water.position.y = 0.03;
   water.visible = false;

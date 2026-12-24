@@ -33,7 +33,7 @@ STEPS.forEach((s, i) => {
 // speak(unit): the teacher says it (an English string, or {ja, en, yomi} – see 05-teachers / 06-tts).
 // speak(romaji, kana): a guest's Japanese phrase, said by a Japanese voice when the browser has one.
 function speak(text, ja) {
-  if (!voiceOn) return;
+  if (!voiceOn || closeupReplayActive()) return; // a slow replay is silent (57-closeup-replay)
   if (ja) TTS.phrase(text, ja);
   else TTS.say(text);
 }
@@ -95,6 +95,8 @@ function applyInit(s) {
   }
 }
 function loadStep(i) {
+  closeupReplayEnd(); // Next, Back, Repeat and the step pills end a slow replay without going back to where it started
+  closeupBeforeStep(Math.max(0, Math.min(STEPS.length - 1, i))); // the guest part's flipbooks are made before it starts (58)
   step = Math.max(0, Math.min(STEPS.length - 1, i));
   const s = STEPS[step];
   t = 0;

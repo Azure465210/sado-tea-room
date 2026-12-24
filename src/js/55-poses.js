@@ -63,6 +63,7 @@ function poseTick(s, time) {
 }
 function evalAt(s, time, snap) {
   // put the whole scene in the state it has at `time` of step s (the choreography is a pure function of time)
+  if (STEPS[step].interactive) CU.stats.evalInGuest++; // never in the guest part: it would undo the guest's progress (tests check)
   resetRest();
   applyInit(s);
   applyTracks(s.tracks, time, time);
@@ -94,6 +95,7 @@ function renderPose(s, card) {
   g.putImageData(img, 0, 0);
 }
 function seekTo(stepIndex, time) {
+  closeupReplayEnd(); // a pose picture ends a slow replay (without going back to where it started)
   if (step !== stepIndex) loadStep(stepIndex);
   const s = STEPS[step];
   t = Math.max(0, Math.min(s.dur, time));
