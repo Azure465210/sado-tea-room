@@ -1,0 +1,7 @@
+# Fukusa computer-vision tools (tools/cv/README.md). Python 3.12.
+# MediaPipe 0.10.21 is the newest release whose Linux wheel runs on the CPU alone; the 0.10.30+ and 1.x wheels load
+# libmediapipe.so, which needs libEGL.so.1 and libGLESv2.so.2 (not installed on the build machine).
+# MediaPipe pulls in opencv-contrib-python as well; both OpenCV packages provide the same cv2 module.
+numpy>=1.26,<2
+opencv-python-headless>=4.9,<5
+mediapipe==0.10.21

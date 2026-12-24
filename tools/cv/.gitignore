@@ -1,0 +1,13 @@
+# the CV tools never commit media: reference videos, renders, keyed clips, frames, masks, plots, work folders
+*.mp4
+*.webm
+*.mkv
+*.mov
+*.avi
+*.png
+*.jpg
+*.jpeg
+frames*/
+work/
+__pycache__/
+*.task
