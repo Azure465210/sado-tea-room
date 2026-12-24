@@ -970,7 +970,7 @@ module.exports = function pageAgent(cfg) {
     return c;
   }
   // which words of a block lie inside its clip box: the words a learner can see, and how many lines are cut off
-  function visibleWords(el, clip) {
+  function visibleWords(el, clip, xr) {
     const shown = [],
       hidden = new Set(),
       lines = new Set(),
@@ -981,6 +981,7 @@ module.exports = function pageAgent(cfg) {
     for (let n = w.nextNode(); n; n = w.nextNode()) {
       const re = /\S+/g;
       let m;
+      if (xr && n.parentElement && n.parentElement.closest(CONTROL_SEL)) continue; // (a column is asked for: running text only)
       while ((m = re.exec(n.nodeValue))) {
         // (a long run of characters without spaces, as in Japanese, is taken in pieces of eight)
         for (let i = 0; i < m[0].length; i += 8) {
@@ -990,15 +991,17 @@ module.exports = function pageAgent(cfg) {
           rg.setEnd(n, b);
           const q = rg.getClientRects()[0];
           if (!q || q.height < 1) continue;
+          if (xr && (q.right < xr[0] || q.left > xr[1])) continue; // only the column asked for
           const cy = q.top + q.height / 2,
             cx = q.left + Math.min(q.width / 2, 6),
             line = Math.round(q.top / 3);
           lines.add(line);
-          if (cy > clip.top && cy < clip.bottom && cx > clip.left - 1 && cx < clip.right + 1) shown.push(n.nodeValue.slice(a, b) + (b === m.index + m[0].length ? ' ' : ''));
+          // readable: all but the outer 15 % of the line's height is inside the box (a line cut through its letters is not)
+          if (q.top + q.height * 0.15 >= clip.top - 0.5 && q.top + q.height * 0.85 <= clip.bottom + 0.5 && cx > clip.left - 1 && cx < clip.right + 1) shown.push(n.nodeValue.slice(a, b) + (b === m.index + m[0].length ? ' ' : ''));
           else {
             hiddenWords++;
             hidden.add(line);
-            if (cy >= clip.bottom) below = Math.max(below, q.bottom - clip.bottom);
+            if (cy >= clip.top) below = Math.max(below, q.bottom - clip.bottom);
           }
         }
       }
@@ -1340,6 +1343,21 @@ module.exports = function pageAgent(cfg) {
     let hitText = '';
     if (hit && !isPicture(hit)) hitText = clean(hit.innerText || '').slice(0, 90);
     return { sees: describe(top), seesPicture: isPicture(top), reaches: describe(hit), reachesPicture: isPicture(hit), reachesText: hitText };
+  };
+  // Text in the same box and column as an element that lies outside the box's edge. A block that is wholly cut off (the
+  // translation under an answer, say) is not among the texts a learner sees, so it is counted here, in lines, without
+  // being read.
+  VP.hiddenNear = function (k) {
+    const el = elOf(k);
+    if (!el) return null;
+    clipCache = null;
+    const clip = clipOf(el),
+      b = clip.box;
+    if (!b) return null;
+    const r = el.getBoundingClientRect(),
+      v = visibleWords(b.el, clip, [r.left - 4, r.right + 4]);
+    if (!v.hiddenLines) return null;
+    return { hiddenLines: v.hiddenLines, lines: v.lines, below: v.below, boxHeight: b.height, scrolls: b.scrolls, at: [Math.round((Math.max(0, b.left) + Math.min(innerWidth, b.right)) / 2), Math.round((Math.max(0, b.top) + Math.min(innerHeight, b.bottom)) / 2)], box: key(b.el) };
   };
   // one control measured again just before it is pressed: is the place I aim at still on it, and can I still see it there?
   VP.aim = function (k, x, y) {

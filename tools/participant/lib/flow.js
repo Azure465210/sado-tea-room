@@ -549,15 +549,31 @@ Object.assign(Participant.prototype, {
     const join = (list) => list.map((tx) => tx.text).join(' / ');
     let text = join(found);
     const fontPx = Math.min(...found.map((tx) => tx.fontPx)),
-      cutOff = found.filter((tx) => tx.cut),
-      hidden = cutOff.reduce((n, tx) => n + tx.cut.hiddenLines, 0);
+      cutOff = found.filter((tx) => tx.cut);
+    let hidden = cutOff.reduce((n, tx) => n + tx.cut.hiddenLines, 0);
     await this.shot(`the answer to ${q(label(c))}`, { kind: 'answer', force: true });
     let cutNote = null;
+    let box = hidden ? cutOff[0].cut : null,
+      lines = cutOff.reduce((n, tx) => n + tx.cut.lines, 0),
+      under = false;
+    if (!hidden) {
+      // a block that lies wholly below the edge of the box (a translation under the answer) is not among the texts I
+      // can see: how many lines of text are hidden there, in the answer's column?
+      let near = null;
+      try {
+        near = await this.page.evaluate((k) => window.__vp.hiddenNear(k), found[0].key);
+      } catch (e) {}
+      if (near && near.hiddenLines) {
+        hidden = near.hiddenLines;
+        lines = near.lines;
+        box = near;
+        under = true;
+      }
+    }
     if (hidden) {
       // only part of the answer is inside its box: that part is read, then the box is scrolled the way this participant can
-      const box = cutOff[0].cut;
-      cutNote = { hiddenLines: hidden, lines: cutOff.reduce((n, tx) => n + tx.cut.lines, 0), boxHeight: box.boxHeight, scrolls: box.scrolls, visible: text };
-      this.note('answer-cut', { what: `${hidden} line${hidden > 1 ? 's' : ''} of this answer ${hidden > 1 ? 'were' : 'was'} hidden below the edge of its box (${box.boxHeight} px high); I could read only ${q(text)}`, question: c.name, hiddenLines: hidden, boxHeight: box.boxHeight });
+      cutNote = { hiddenLines: hidden, lines, boxHeight: box.boxHeight, scrolls: box.scrolls, visible: text, under: under || undefined };
+      this.note('answer-cut', { what: `${hidden} line${hidden > 1 ? 's' : ''} of ${under ? 'text under this answer, in the same box,' : 'this answer'} ${hidden > 1 ? 'were' : 'was'} hidden below the edge of ${under ? 'that' : 'its'} box (${box.boxHeight} px high); I could read only ${q(text)}`, question: c.name, hiddenLines: hidden, boxHeight: box.boxHeight });
       this.willRead(text);
       await this.waitFor(() => this.doneReading(), 60);
       const input = this.persona.input;
@@ -580,7 +596,8 @@ Object.assign(Participant.prototype, {
           }
           await sleep(350);
         });
-        const again = this.S.texts.filter((tx) => found.some((f) => f.key === tx.key));
+        // what can be read now: the same blocks again, or (when whole blocks had been hidden) the blocks that are new
+        const again = under ? find().filter((tx) => !found.some((f) => f.key === tx.key)) : this.S.texts.filter((tx) => found.some((f) => f.key === tx.key));
         const rest = join(again);
         cutNote.scrolled = sc.changed ? 'scrolled inside the box' : 'tried to scroll inside the box; nothing moved';
         if (sc.changed && rest && rest !== text) {
