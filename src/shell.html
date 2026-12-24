@@ -68,6 +68,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #fukusaChoices{display:flex;flex-wrap:wrap;gap:6px;margin-block:5px}
 #fukusaChoices[hidden]{display:none}
 #fukusaChoices .btn{font-size:.8rem;padding:6px 12px}
+/* touch: the tap area of the two small buttons reaches 9 px past their outline above and below (46 px), the look stays */
+@media (pointer:coarse),(max-width:900px),(max-height:620px){#fukusaChoices .btn{position:relative}#fukusaChoices .btn::after{content:"";position:absolute;inset:-9px 0}}
+/* a phone on its side has no height to spare: the two buttons stand at the right of the step's title instead of on a row of their own */
+@media (max-height:480px){.sub{grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center}.sub>*{grid-column:1/-1}.sub>.t{grid-column:1}#fukusaChoices{grid-column:2;grid-row:1;margin-block:0;flex-wrap:nowrap}}
 #fukusaReference{box-sizing:border-box;width:min(740px,calc(100% - 24px));max-height:calc(100% - 24px);padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--panel-solid);color:var(--ink)}
 #fukusaReference::backdrop{background:rgba(20,28,24,.68)}
 #fukusaReference header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
@@ -344,7 +348,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 /* while a gesture replays, the questions step aside; on a low screen so do the step's title, the hint and Back / Repeat / Next
    (the bar's "Back to lesson" stays), so the replay keeps most of the picture */
 html.cu-replay #bottom #ask{display:none}
-@media (max-height:480px){#replayBar{padding:3px 6px;gap:4px}#replayBar .tbtn{padding:4px 9px}html.cu-replay #bottom .ctrl,html.cu-replay .sub .t,html.cu-replay .sub #hint{display:none}}
+@media (max-height:480px){#replayBar{padding:3px 6px;gap:4px}#replayBar .tbtn{padding:4px 9px}html.cu-replay #bottom .ctrl,html.cu-replay .sub .t,html.cu-replay .sub #hint,html.cu-replay #fukusaChoices{display:none}}
 @media (max-width:520px){#replayBar{gap:5px;padding:5px 6px}#replayBar .tbtn{padding:6px 10px}#replayBar .rp-sep{display:none}}
 </style>
 <!--@SELECTOR_CSS@-->
@@ -437,8 +441,8 @@ html.cu-replay #bottom #ask{display:none}
   <div class="sub">
     <div class="t"><span id="stepTitle">Step 1 · Greet the guest</span><span id="stepJp" lang="ja"></span></div>
     <div id="fukusaChoices" role="group" aria-label="Fukusa demonstration" hidden>
-      <button class="btn" id="watchFukusaAvatar" type="button">Watch avatar</button>
-      <button class="btn" id="watchFukusaVideo" type="button" aria-haspopup="dialog">Watch video</button>
+      <button class="btn" id="watchFukusaAvatar" type="button" title="The teacher shows the fukusa fold again from its start, in the Close-up view">Watch avatar</button>
+      <button class="btn" id="watchFukusaVideo" type="button" aria-haspopup="dialog" title="A video of the fukusa being folded; the lesson waits">Watch video</button>
     </div>
     <div class="en" id="line" aria-live="polite"></div>
     <div class="en2" id="lineEn" hidden></div>

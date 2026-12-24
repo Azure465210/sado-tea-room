@@ -88,7 +88,7 @@ function gpDraw(card, picture) {
 function gpFit() {
   const b = document.getElementById('bottom').getBoundingClientRect(),
     top = GP.el.getBoundingClientRect().top;
-  GP.el.style.maxHeight = innerHeight > 480 ? Math.max(200, Math.round(b.top - top - 8)) + 'px' : '';
+  GP.el.style.maxHeight = innerHeight > 480 ? Math.max(160, Math.round(b.top - top - 8)) + 'px' : '';
 }
 function gpOpen(on, moveFocus = true) {
   if (on) {
@@ -117,7 +117,7 @@ addEventListener('resize', () => {
 gpCount();
 // G opens and closes the panel; Escape closes it and gives focus back to its button
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden || e.repeat) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden || fukusaReference.open || e.repeat) return; // not behind the fukusa video
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'g') {

@@ -32,8 +32,10 @@ STEPS.forEach((s, i) => {
 });
 // speak(unit): the teacher says it (an English string, or {ja, en, yomi} – see 05-teachers / 06-tts).
 // speak(romaji, kana): a guest's Japanese phrase, said by a Japanese voice when the browser has one.
+let spokenLast = null; // what was last said: a caption line, an answer, a guest phrase (51-fukusa-reference asks)
 function speak(text, ja) {
   if (!voiceOn || closeupReplayActive()) return; // a slow replay is silent (57-closeup-replay)
+  spokenLast = text;
   if (ja) TTS.phrase(text, ja);
   else TTS.say(text);
 }

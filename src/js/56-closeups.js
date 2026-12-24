@@ -80,6 +80,7 @@ const CU = {
   teacher: null,
   avatar: null,
   mainG: null, // the gesture the main camera follows after the Close-up button
+  mainFold: false, // the main camera is step 3's folding camera and stays in the free band above the caption box
   stats: { renders: 0, ms: 0, stills: 0, stillMs: 0, minGap: Infinity, bodyHidden: 0, guestRenders: 0, evalInGuest: 0 },
   perf: { last: 0, ema: 0, base: 0, baseT: 0, baseN: 0, over: 0, withInset: 0 },
   said: { id: null, at: -1e9 },
@@ -612,14 +613,16 @@ function cuPlaceChip(obs, top) {
   CU.chip.style.top = Math.round(best.y) + 'px';
   return { ...best, chip: true };
 }
-// a cheap signature of what placement depends on (window, open panels, where the hands are on screen)
+// a cheap signature of what placement depends on (window, open panels, the caption box, where the hands are on screen).
+// The caption box grows and shrinks with its text and with the fukusa buttons of step 3 (51-fukusa-reference).
 function cuPlaceSignature() {
   const q = (v) => Math.round(v / 40);
   const panels = ['guest', 'gesturesPanel', 'drink', 'ask'].map((id) => {
     const el = document.getElementById(id);
     return el && !el.hidden ? 1 : 0;
   });
-  return [innerWidth, innerHeight, ...panels, document.getElementById('meter').classList.contains('on') ? 1 : 0].map(q).join(',');
+  const sub = cuRect(document.querySelector('.sub'));
+  return [innerWidth, innerHeight, ...panels, document.getElementById('meter').classList.contains('on') ? 1 : 0].map(q).join(',') + (sub ? ',' + Math.round(sub.y) + ':' + Math.round(sub.h) : '');
 }
 function cuCurrentRect() {
   return CU.place && !CU.place.chip ? cuRect(CU.fig) : CU.place ? cuRect(CU.chip) : null;
@@ -781,10 +784,16 @@ function cuHiddenBy() {
 // gesture (and the next one, while the windows run on) until the gesture chapter ends or the viewer moves the camera.
 function closeupGoCam(name) {
   CU.mainG = null;
+  CU.mainFold = false;
   if (name !== 'close') return null;
   const s = STEPS[step],
     g = cuGestureAt(step, Math.min(t, s.dur));
-  if (!g) return null;
+  if (!g) {
+    // step 3 between its gestures (and "Watch avatar", which starts before the first one): the folding camera
+    if (step !== 2) return null;
+    CU.mainFold = true;
+    return cuFoldingPreset();
+  }
   CU.mainG = g;
   return cuMainPreset(g);
 }
@@ -797,7 +806,8 @@ function cuFreeBand() {
   let bottom = H;
   for (const sel of ['#replayBar', '.sub', '#ask', '.ctrl']) {
     const r = cuRect(document.querySelector(sel));
-    if (r && r.y > top + H * 0.25) bottom = Math.min(bottom, r.y - 8);
+    // the caption box always counts, however high it reaches (two languages and the fukusa buttons on a low screen)
+    if (r && (sel === '.sub' || r.y > top + H * 0.25)) bottom = Math.min(bottom, r.y - 8);
   }
   return { top, bottom: Math.max(bottom, top + H * 0.35), H };
 }
@@ -806,7 +816,16 @@ function cuFreeBand() {
 function cuMainPreset(g) {
   return cuFitPreset(cuGoalTarget(g, new THREE.Vector3()), g.cam[0], g.cam[1], g.cam[2], 30);
 }
-function cuFitPreset(target, theta, phi, r0, fov) {
+// The folding camera of step 3 (PRESETS.folding: the hanging cloth face-on) with the room's own lens, framed in the same
+// free band: its target drops so that the hands and the cloth stand above the caption box instead of behind it, and where
+// the band is low the camera backs away until the middle half of its picture fits (part 0.5).
+function cuFoldingPreset() {
+  const f = PRESETS.folding,
+    p = cuFitPreset(new THREE.Vector3(...f.target), f.theta, f.phi, f.r, camera.aspect < 0.8 ? 60 : 50, 0.5);
+  p.fov = null;
+  return p;
+}
+function cuFitPreset(target, theta, phi, r0, fov, part) {
   const { top, bottom, H } = cuFreeBand(),
     k = (camera.aspect < 0.8 ? 1.12 : 1) * (1 + 0.22 * (RIG.S.legs || 0)), // applyCam's portrait and standing pull-back
     c = Math.cos(phi),
@@ -815,16 +834,26 @@ function cuFitPreset(target, theta, phi, r0, fov) {
   if (D[0]) rIn = Math.min(rIn, (Math.sign(D[0]) * 1.25 - target.x) / D[0]);
   if (D[2] < 0) rIn = Math.min(rIn, (-1.25 - target.z) / D[2]);
   if (D[1] > 0) rIn = Math.min(rIn, (2.2 - target.y) / D[1]);
-  const r = Math.max(r0, Math.min(r0 * Math.max(1, H / (bottom - top), 4 / 3 / camera.aspect), rIn / k)),
+  const grow = part ? Math.max(1, (part * H) / (bottom - top)) : Math.max(1, H / (bottom - top), 4 / 3 / camera.aspect),
+    r = Math.max(r0, Math.min(r0 * grow, rIn / k)),
     d = ((H / 2 - (top + bottom) / 2) / H) * 2 * r * k * Math.tan((fov / 2) * (Math.PI / 180));
   target.x += d * c * Math.sin(theta);
   target.y -= d * Math.sin(phi);
   target.z += d * c * Math.cos(theta);
   return { target: target.toArray(), theta, phi, r, fov };
 }
-for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null), { passive: true });
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null, CU.mainFold = false), { passive: true });
 function cuMainFollow() {
-  if (!CU.mainG || cuReplaying()) return;
+  if (cuReplaying()) return;
+  if (CU.mainFold) {
+    // the caption box grows and shrinks with its lines: the folding camera keeps its place above it
+    if (step !== 2 || masterView) return void (CU.mainFold = false);
+    const p = cuFoldingPreset(),
+      at = cam.goal || cam;
+    if (Math.abs(at.r - p.r) + Math.abs(at.target.x - p.target[0]) + Math.abs(at.target.y - p.target[1]) + Math.abs(at.target.z - p.target[2]) > 1e-4) cam.goal = { target: new THREE.Vector3(...p.target), theta: p.theta, phi: p.phi, r: p.r };
+    return;
+  }
+  if (!CU.mainG) return;
   const g = CU.due;
   if (!g || cam.fov !== 30) {
     CU.mainG = null;
@@ -1024,6 +1053,7 @@ const CU_API = {
       mode: CU.mode,
       hiddenBy: CU.hiddenBy,
       minimised: CU.minimised,
+      mainFold: CU.mainFold,
       rect: r,
       corner: CU.place && CU.place.corner,
       view: { theta: v.theta, phi: v.phi, r: v.r, target: v.target.toArray(), position: CU.cam.position.toArray() },

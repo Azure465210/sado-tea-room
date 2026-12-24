@@ -56,6 +56,7 @@ function rpSnapshot() {
     prog: ui.prog.style.width,
     hint: ui.hint.textContent,
     mainG: CU.mainG,
+    mainFold: CU.mainFold,
   };
 }
 function rpVisible(el) {
@@ -165,8 +166,9 @@ function closeupReplayAdvance(dt) {
   cuFill(camera); // the close-up's soft fill, here on the main camera (dark hands on a dark robe)
 }
 // restore: true = back to where the lesson was (Esc, Back to lesson, the end of the replay); false = another control ends it
-// and then does its own work (Next, Back, Repeat, pills, pose pictures), so only the view and the settings come back
-function rpStop(restore) {
+// and then does its own work (Next, Back, Repeat, pills, pose pictures), so only the view and the settings come back.
+// quiet: the line the replay cut off is not said now (the fukusa video opens over the lesson and says it when it closes)
+function rpStop(restore, quiet) {
   if (!RP.on) return false;
   const S = RP.save,
     a = document.activeElement,
@@ -182,6 +184,7 @@ function rpStop(restore) {
   masterView = S.masterView;
   paused = S.paused;
   CU.mainG = S.mainG;
+  CU.mainFold = S.mainFold;
   RP.camBtns.forEach((b, k) => b.setAttribute('aria-pressed', S.camPressed[k]));
   // the camera goes back the way it came (a cut with reduced motion)
   cam.fov = S.cam.fov;
@@ -205,7 +208,7 @@ function rpStop(restore) {
     lineIdx = S.lineIdx; // no line is said twice, none is skipped
     playing = S.playing;
     finished = S.finished;
-    if (S.busy && S.displayedLine) {
+    if (S.busy && S.displayedLine && !quiet) {
       // the line the replay cut off, from its start (once)
       speak(S.displayedLine);
       lineTalk(S.displayedLine);
@@ -304,7 +307,7 @@ for (const id of ['introLanguage', 'lessonLanguage'])
 addEventListener(
   'keydown',
   (e) => {
-    if (!RP.on || e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden) return;
+    if (!RP.on || e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden || fukusaReference.open) return;
     const k = e.key,
       inField = e.target.closest && e.target.closest('input,select,textarea');
     if (inField && k !== 'Escape') return;
@@ -342,7 +345,7 @@ function rpNearestGesture() {
 }
 // C: replay the close-up on show, or the nearest gesture of the step (during a replay: once more from the start)
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden || e.repeat || e.key.toLowerCase() !== 'c') return;
+  if (e.ctrlKey || e.metaKey || e.altKey || !intro.el.hidden || fukusaReference.open || e.repeat || e.key.toLowerCase() !== 'c') return;
   if (e.target.closest && e.target.closest('input,select,textarea')) return;
   if (RP.on) return rpAgain();
   const g = rpNearestGesture();
@@ -350,7 +353,7 @@ addEventListener('keydown', (e) => {
 });
 closeupReplay = {
   play: rpPlay,
-  stop: () => rpStop(true),
+  stop: (quiet) => rpStop(true, quiet === true),
   active: () => RP.on,
   state: () => (RP.on ? { id: RP.g.id, t: +RP.t.toFixed(4), rate: RP.rate, paused: RP.paused, loop: RP.looping, alt: RP.altOn, hold: +RP.hold.toFixed(3), follow: RP.follow, from: rpFrom(RP.g), to: rpTo(RP.g), saved: { step: RP.save.step, t: RP.save.t, lineIdx: RP.save.lineIdx, busy: RP.save.busy } } : null),
 };
