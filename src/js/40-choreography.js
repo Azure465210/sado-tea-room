@@ -102,7 +102,7 @@ const STEPS=[
   poses:[[4.6,'Carrying the sweets','菓子器を運ぶ','the dish is carried with both hands'],[12.6,'Light bow','草のお辞儀 sō no ojigi','fingertips by the knees, a slight bow']],
   holds:[{o:'kashiki',hand:'L',t0:2,t1:7.5,palm:'up'},{o:'kashiki',hand:'R',t0:2,t1:7.5,assist:true}],
   qs:[['Why eat the sweet first?','The sweet lines the mouth with sweetness, so the slightly bitter matcha tastes round and clean. It is never eaten with the tea.'],['What is higashi?','Dry pressed sugar sweets, often shaped like flowers or leaves. They are picked up with the fingers and need no kuromoji; they usually go with thin tea.']]},
- {title:'Purify the tools',jp:'清め',ro:'kiyome',gloss:'purifying the utensils',dur:49,pose:{...POSE_SWEETS,...POSE_PRE},
+ {title:'Purify the tools',jp:'清め',ro:'kiyome',gloss:'purifying the utensils',dur:49,fukusaStart:8,pose:{...POSE_SWEETS,...POSE_PRE},
   lines:[[0.4,'First I bring the bowl, the tea container and the whisk in front of my knees.'],...laterLines(8,[[0.5,'I draw the triangular fukusa from my obi with my left hand and pinch the opposite corner with my right.'],[9,'I tuck the loose edge, fold over my left thumb, and crease the tail with my right index finger. Then I wipe the tea container, the natsume.'],[25,'Then the bamboo scoop, the chashaku: three wipes along it.'],[32,'They are already clean. This is to calm my mind and to show respect to you.']])],
   tracks:[
           // bring the utensils in: bowl (the chakin rides in it), natsume (lid and scoop ride on it), whisk

@@ -64,6 +64,17 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 .sub .t #stepJp b{font-family:var(--display);font-weight:700;color:var(--ink);font-size:.86rem;margin-right:6px}
 .sub .en{font-size:1.02rem;line-height:1.4;min-height:1.4em}
 .sub .jp{font-size:.8rem;color:var(--muted)}
+#fukusaChoices{display:flex;flex-wrap:wrap;gap:6px;margin-block:5px}
+#fukusaChoices[hidden]{display:none}
+#fukusaChoices .btn{font-size:.8rem;padding:6px 12px}
+#fukusaReference{box-sizing:border-box;width:min(740px,calc(100% - 24px));max-height:calc(100% - 24px);padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--panel-solid);color:var(--ink)}
+#fukusaReference::backdrop{background:rgba(20,28,24,.68)}
+#fukusaReference header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#fukusaReference h2{margin:0;font:600 1.2rem var(--display)}
+#fukusaReference label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:.9rem}
+#fukusaReference video{display:block;width:100%;max-height:62dvh;background:#171a17;border-radius:8px}
+#fukusaReference p{margin:10px 0 0;font-size:.85rem;color:var(--muted)}
+#fukusaReference a{color:var(--matcha)}
 .bar{height:3px;background:var(--line);border-radius:2px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--matcha)}
 .ctrl{display:flex;gap:8px}
@@ -316,6 +327,10 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
   <div id="meter"><div class="bar"><i id="meterFill"></i></div><span id="meterText">Move your pointer quickly over the bowl to whisk.</span></div>
   <div class="sub">
     <div class="t"><span id="stepTitle">Step 1 · Greet the guest</span><span id="stepJp" lang="ja"></span></div>
+    <div id="fukusaChoices" role="group" aria-label="Fukusa demonstration" hidden>
+      <button class="btn" id="watchFukusaAvatar" type="button">Watch avatar</button>
+      <button class="btn" id="watchFukusaVideo" type="button" aria-haspopup="dialog">Watch video</button>
+    </div>
     <div class="en" id="line" aria-live="polite"></div>
     <div class="en2" id="lineEn" hidden></div>
     <div class="jp" id="hint">Drag to look around · scroll or pinch to zoom</div>
@@ -332,6 +347,25 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
     <button class="btn primary" id="next">Next</button>
   </div>
 </div>
+
+<dialog id="fukusaReference" aria-labelledby="fukusaReferenceTitle">
+  <header>
+    <h2 id="fukusaReferenceTitle">Fukusa demonstration</h2>
+    <button class="btn" id="returnToAvatar" type="button" autofocus>Back to avatar</button>
+  </header>
+  <div id="fukusaLocalClips" hidden>
+    <label>Video clip
+      <select id="fukusaClip">
+        <option value="1">Fold and tuck the cloth</option>
+        <option value="2">Open and refold the cloth</option>
+        <option value="3" selected>Fukusa handling from the obi</option>
+      </select>
+    </label>
+    <video id="fukusaVideo" controls playsinline preload="metadata" aria-label="Fukusa demonstration clip"></video>
+    <p id="fukusaVideoError" role="status" hidden>This clip is unavailable. You can still open the original demonstration on YouTube.</p>
+  </div>
+  <p><a href="https://www.youtube.com/watch?v=9m3mAQWI0ZE&amp;t=287s" target="_blank" rel="noopener noreferrer">Watch the original demonstration on YouTube</a> by <span lang="ja">茶道sadoukaikan</span>.</p>
+</dialog>
 
 <div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
   <div class="card">
