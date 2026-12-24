@@ -418,13 +418,15 @@ Object.assign(Participant.prototype, {
     const name = label(c),
       pct = (v) => Math.round(v * 100) + ' %',
       bar0 = this.lessonBar(),
-      caps0 = this.captions.length;
+      caps0 = this.captions.length,
+      // had the step run to its end before I pressed? (then nothing can "go on" afterwards)
+      ended0 = bar0 != null && bar0 >= 0.99 && !S.speaking;
     const a = await this.use(c, `the page offered ${q(name)} and I wanted to see what it shows`);
     if (a.gone || a.unreachable) return;
     const img0 = this.lastImage, // the picture taken just before the press
       t0 = this.t();
     const S2 = (await this.waitFor((s) => !!s.front, this.fast ? 1.5 : 3)) || this.S;
-    if (S2.front) return this.demoWindow(S2, st, c, a);
+    if (S2.front) return this.demoWindow(S2, st, c, ended0);
     // no window: what changed in the lesson itself?
     await this.idle(this.fast ? 1.2 : 2.5);
     const shot = await this.shot(`what the screen showed after ${q(name)}`, { kind: 'view', force: true });
@@ -445,7 +447,7 @@ Object.assign(Participant.prototype, {
     if (cap || (bar0 != null && bar1 != null && bar1 < bar0 - 0.02)) st.captions0 = this.captions.length - (cap ? 1 : 0);
   },
   // a window that a demonstration button opened: what does it offer, and how do I get back?
-  async demoWindow(S, st, c, a) {
+  async demoWindow(S, st, c, ended0) {
     const name = label(c),
       win = S.front,
       touch = this.persona.input === 'touch',
@@ -513,8 +515,10 @@ Object.assign(Participant.prototype, {
     // does the lesson go on by itself afterwards?
     const caps = this.captions.length;
     await this.idle(this.fast ? 1 : 4);
-    rec.lessonWentOn = this.captions.length > caps || this.S.speaking || (this.lastBarMove != null && this.S.t - this.lastBarMove < 1.5);
-    this.note('demonstration', { what: `${q(label(backNow))} ${rec.closed ? 'closed the window' : 'did not close the window'}${rec.closed ? (rec.lessonWentOn ? ', and the lesson went on' : ', and the lesson stood still for the next few seconds') : ''}`, control: name });
+    rec.stepHadEnded = !!ended0;
+    rec.lessonWentOn = this.captions.slice(caps).some((x) => !x.back) || this.S.speaking || (this.lastBarMove != null && this.S.t - this.lastBarMove < 1.5);
+    const then = rec.lessonWentOn ? ', and the lesson went on' : ended0 ? `, and the step was at its end, as it had been before I pressed ${q(name)}` : ', and the lesson stood still for the next few seconds';
+    this.note('demonstration', { what: `${q(label(backNow))} ${rec.closed ? 'closed the window' : 'did not close the window'}${rec.closed ? then : ''}`, control: name });
   },
   async askQuestion(S, st) {
     const qs = S.reach.filter((c) => c.kind === 'button' && isQuestion(c) && !st.asked.includes(c.name));

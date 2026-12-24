@@ -140,7 +140,10 @@ class Participant {
       const a = this.lastAction;
       this.frontNow = root ? { root, since: S.t, by: a && this.byMe(S.t, 1.5) ? { n: a.n, label: a.label, name: a.name || a.label } : null } : null;
     }
-    if (S.front) S.front.by = this.frontNow.by;
+    if (S.front) {
+      S.front.by = this.frontNow.by;
+      this.frontSeen = S.t; // (a caption that comes back when the window goes is not a new line: see absorb)
+    }
     // a sample of the hands and utensils taken while a window or panel that I opened myself was up says nothing about the page
     const tr = this.log.truth[this.log.truth.length - 1];
     if (tr && tr.t === S.t && ((S.front && this.frontNow.by) || [...(this.regions || new Map()).values()].some((r) => r.mine))) tr.own = true;
@@ -233,6 +236,9 @@ class Participant {
         if (ev.live && !inDialog && !ev.heading && ev.fontPx >= 9) {
           entry.caption = true;
           entry.n = this.captions.length + 1;
+          // the same line again after a window that lay over it has gone: it came back, it is not a new line
+          const prev = this.captions[this.captions.length - 1];
+          if (prev && prev.text === ev.text && prev.step === this.step.n && prev.to != null && this.frontSeen != null && this.frontSeen >= prev.to - 1) entry.back = { of: prev.n, hiddenSeconds: round(t - prev.to, 1) };
           this.captions.push(entry);
           this.captionNow = entry;
           this.wantShot = { reason: 'a new caption line appeared', kind: 'caption' };

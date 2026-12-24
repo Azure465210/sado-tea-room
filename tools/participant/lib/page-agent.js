@@ -654,7 +654,8 @@ module.exports = function pageAgent(cfg) {
     return null;
   }
   const related = (top, el) => !!top && (top === el || el.contains(top) || top.contains(el));
-  // a short description of an element in the learner's words: its label or its text, never an id
+  // a short description of an element in the learner's words: the words that can be read on it, never an id; its
+  // name for screen readers only where it shows no words at all (and then it is said to be that)
   function describe(el) {
     if (!el) return 'nothing';
     if (el.tagName === 'CANVAS') {
@@ -663,10 +664,10 @@ module.exports = function pageAgent(cfg) {
     }
     let e = el;
     for (let i = 0; i < 4 && e && e !== document.body; i++, e = e.parentElement) {
-      const lab = e.getAttribute && (e.getAttribute('aria-label') || '');
-      if (lab) return 'the panel “' + clean(lab).slice(0, 40) + '”';
       const txt = clean(e.innerText || '');
       if (txt) return 'the panel that reads “' + txt.slice(0, 40) + (txt.length > 40 ? '…' : '') + '”';
+      const lab = e.getAttribute && (e.getAttribute('aria-label') || '');
+      if (lab) return 'a layer without words (its name for screen readers is “' + clean(lab).slice(0, 40) + '”)';
     }
     return 'an unlabelled layer';
   }

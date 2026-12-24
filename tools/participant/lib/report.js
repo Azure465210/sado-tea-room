@@ -107,12 +107,12 @@ function narrative(log, persona) {
     const text = readableOf(c, persona),
       need = round(readNeed(text, persona)),
       mine = lines.filter((l) => l.caption === c.n);
-    let s = `The caption read: ${q(c.text)}`;
+    let s = c.back ? `The caption was on screen again, as before the window: ${q(c.text)}` : `The caption read: ${q(c.text)}`;
     if (c.companion) s += `, and under it: ${q(c.companion)}`;
     s += '. ';
     if (c.to == null) s += 'It was still on screen when I stopped. ';
     else s += `It stayed on screen for ${round(c.seconds)} s${c.endedBy === 'me' ? ' (it changed because of what I did next)' : ''}; reading it takes me about ${need} s. `;
-    s += speechFacts(mine);
+    s += c.back && !mine.length ? 'It was not spoken a second time.' : speechFacts(mine);
     E.push({ t: c.from, step: c.step, kind: 'caption', text: s.trim(), shot: capShot(c), priority: 2 });
   }
   // other changing text of the lesson (hints, small windows), told once per step

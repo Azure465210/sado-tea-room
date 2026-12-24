@@ -229,7 +229,8 @@ function findings(log, persona) {
   }
   if (persona.voice) {
     const spoken = new Set(started.map((l) => l.caption).filter((n) => n != null));
-    const silentCaps = (log.captions || []).filter((c) => !spoken.has(c.n) && (c.to == null ? log.meta.seconds - c.from : c.seconds) >= 1.5 && !(c.endedBy === 'me' && c.seconds < 2.5));
+    // (a line that only came back when a window over it was closed is not a new line: it needs no second reading)
+    const silentCaps = (log.captions || []).filter((c) => !c.back && !spoken.has(c.n) && (c.to == null ? log.meta.seconds - c.from : c.seconds) >= 1.5 && !(c.endedBy === 'me' && c.seconds < 2.5));
     if (silentCaps.length) {
       const c = silentCaps[0];
       add(timed({ type: 'line-not-spoken', severity: 'high', title: `${silentCaps.length} caption line${silentCaps.length > 1 ? 's were' : ' was'} never spoken`, detail: `The voice was on, and no speech started with these captions. First: ${q(short(c.text, 80))} (step ${c.step}).`, threshold: 'with the voice on, speech starts within 0.7 s of every caption line', measured: `${silentCaps.length} of ${(log.captions || []).length} caption lines without speech`, t: c.from, step: c.step, items: silentCaps.map((x) => ({ t: x.from, step: x.step, text: x.text })) }, c.from, c.from + 1.5));
