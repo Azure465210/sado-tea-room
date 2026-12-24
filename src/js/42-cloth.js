@@ -139,39 +139,45 @@ const CLOTH = (function () {
       nx = T.nx,
       nz = T.nz,
       Y = T.y,
-      ny = T.ny,
-      sx = 3,
+      top = T.ny - 2,
       sz = 3 * nx,
       sy = 3 * nx * nz,
       mx = nx - 1.0001,
-      mz = nz - 1.0001;
-    for (let i = 0; i < n; i++) {
-      const o = 3 * i,
-        x = src[o],
+      mz = nz - 1.0001,
+      x0 = T.x0,
+      z0 = T.z0,
+      rx = T.ix,
+      rz = T.iz;
+    for (let i = 0, o = 0; i < n; i++, o += 3) {
+      const x = src[o],
         y = src[o + 1],
         z = src[o + 2];
-      let gx = (x - T.x0) * T.ix,
-        gz = (z - T.z0) * T.iz;
+      let gx = (x - x0) * rx,
+        gz = (z - z0) * rz;
       gx = gx < 0 ? 0 : gx > mx ? mx : gx;
       gz = gz < 0 ? 0 : gz > mz ? mz : gz;
-      const ix = Math.floor(gx),
-        iz = Math.floor(gz),
+      const ix = gx | 0,
+        iz = gz | 0,
         fx = gx - ix,
         fz = gz - iz;
       let iy = 0;
-      while (iy < ny - 2 && y >= Y[iy + 1]) iy++;
+      while (iy < top && y >= Y[iy + 1]) iy++;
       let fy = (y - Y[iy]) / (Y[iy + 1] - Y[iy]);
       fy = fy < 0 ? 0 : fy > 1 ? 1 : fy;
-      const p = 3 * (ix + nx * (iz + nz * iy)),
+      const gy = 1 - fy,
         w00 = (1 - fx) * (1 - fz),
         w10 = fx * (1 - fz),
         w01 = (1 - fx) * fz,
-        w11 = fx * fz,
-        gy = 1 - fy;
-      for (let c = 0; c < 3; c++) {
-        const a = p + c;
-        out[o + c] = src[o + c] + gy * (w00 * F[a] + w10 * F[a + sx] + w01 * F[a + sz] + w11 * F[a + sx + sz]) + fy * (w00 * F[a + sy] + w10 * F[a + sy + sx] + w01 * F[a + sy + sz] + w11 * F[a + sy + sx + sz]);
-      }
+        w11 = fx * fz;
+      // the cell's four columns of nodes, below (a, b) and above (c, d); written out per component: this loop is the
+      // layer's whole cost in the page
+      const a = 3 * (ix + nx * (iz + nz * iy)),
+        b = a + sz,
+        c = a + sy,
+        d = c + sz;
+      out[o] = x + gy * (w00 * F[a] + w10 * F[a + 3] + w01 * F[b] + w11 * F[b + 3]) + fy * (w00 * F[c] + w10 * F[c + 3] + w01 * F[d] + w11 * F[d + 3]);
+      out[o + 1] = y + gy * (w00 * F[a + 1] + w10 * F[a + 4] + w01 * F[b + 1] + w11 * F[b + 4]) + fy * (w00 * F[c + 1] + w10 * F[c + 4] + w01 * F[d + 1] + w11 * F[d + 4]);
+      out[o + 2] = z + gy * (w00 * F[a + 2] + w10 * F[a + 5] + w01 * F[b + 2] + w11 * F[b + 5]) + fy * (w00 * F[c + 2] + w10 * F[c + 5] + w01 * F[d + 2] + w11 * F[d + 5]);
     }
     return out;
   }
@@ -265,7 +271,7 @@ const CLOTH = (function () {
     msPerFrame: st.calls ? st.ms / st.calls : 0,
     lastMs: st.lastMs,
     calls: st.calls,
-    substeps: 0, // nothing is integrated in the page (the bake ran 6 substeps per 1/60 s)
+    substeps: 0, // nothing is integrated in the page (the bake ran 24 substeps per 1/60 s)
     checkpoints: 0, // none needed: the layer is a pure function of time
     frames: T ? T.NF : 0,
     modes: T ? T.M : 0,
