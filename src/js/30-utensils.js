@@ -130,7 +130,7 @@
   g.userData.frontMark = {
     at: [0, 0.054, -0.0618],
     light(on) {
-      frontGlow.value = on ? 0.8 : 0;
+      frontGlow.value = on ? 0.45 : 0; // a warm lift: the drip is pale already
     },
   };
   const water = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.012, 24), M.water, { shadow: false });
