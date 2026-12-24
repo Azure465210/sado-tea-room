@@ -3,11 +3,11 @@
   "sources": "src/data/shizue-script.json and src/data/ifu-script.json (caption lines; guestIntro, whiskDone and guestDrink for 'Your turn'), and the PHASES and DRINK arrays in src/js/70-guest.js (the same instructions as fallbacks, and the button labels). 'Line' counts the caption lines of a step from 1.",
   "builds": {
     "A": "origin/main (the live site). Step 3 has 5 caption lines.",
-    "B": "origin/tea-room-update at 5306972. Step 3 has 8 caption lines (the fukusa fold is told gesture by gesture).",
+    "B": "origin/tea-room-update (the update under study). Step 3 has 8 caption lines (the fukusa fold is told gesture by gesture).",
     "note": "Only step 3 differs between the builds. All other caption lines, and the whole of 'Your turn', are word for word the same in A and B. Shizue and Urone If say the same facts in their own words; where the wording matters for a key, both are quoted."
   },
   "howToGive": "Give the question and the options only (never 'key', 'keyText', 'taught' or 'differs'). Ask for one letter per question, or the order for M1. 'e' (the lesson did not show me this) is always allowed and scores 0; it is counted separately, because it tells you what a participant did not see rather than what they got wrong.",
-  "scoring": "1 point per question, 18 in all: 10 for making, 8 for drinking. M1 scores 1 only if all five are in the right order. Where 'keys' gives one key per build, score against the build the participant used. Where 'notTaught' names a build and instructor, leave the question out for those participants and score them out of 17. Report three numbers: making out of 10, drinking out of 8, and how many times 'e' was chosen.",
+  "scoring": "1 point per question, 18 in all: 10 for making, 8 for drinking. M1 scores 1 only if all five are in the right order. Where 'keys' gives one key per build, score against the build the participant used. Where 'notTaught' names a build and instructor, leave that question out for those participants and score them out of the questions that remain (17 when one is left out, 16 when two are). Report three numbers: making out of 10, drinking out of 8, and how many times 'e' was chosen.",
   "questions": [
     {
       "id": "M1",
@@ -65,9 +65,9 @@
       "taught": [
         { "where": "step 3, lines 5 and 7", "builds": ["B"], "instructors": ["shizue"], "words": "Now the tea container, the natsume: I wipe the lid. / Then the bamboo scoop, the chashaku: three wipes." },
         { "where": "step 3, lines 5 and 7", "builds": ["B"], "instructors": ["ifu"], "words": "Next, the natsume. I hold it in my left hand and wipe the lid in the shape of こ. / Then the bamboo scoop, the chashaku: three wipes." },
-        { "where": "step 3, lines 3 and 4", "builds": ["A"], "instructors": ["shizue"], "words": "Then I wipe the tea container, the natsume. / Then the bamboo scoop, the chashaku: three wipes along it." },
-        { "where": "step 3, lines 3 and 4", "builds": ["A"], "instructors": ["ifu"], "words": "The folded pad is ready for the natsume. / Next, the bamboo scoop, the chashaku: three wipes along it." }
-      ]
+        { "where": "step 3, lines 3 and 4", "builds": ["A"], "instructors": ["shizue"], "words": "Then I wipe the tea container, the natsume. / Then the bamboo scoop, the chashaku: three wipes along it." }
+      ],
+      "notTaught": [{ "build": "A", "instructor": "ifu", "why": "In build A, Urone If's step 3 says 'The folded pad is ready for the natsume.' and then 'Next, the bamboo scoop, the chashaku: three wipes along it.' That the natsume is wiped is shown by the avatar and never said; only the three wipes of the scoop are said." }]
     },
     {
       "id": "M5",

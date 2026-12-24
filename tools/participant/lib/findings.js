@@ -22,10 +22,88 @@ function readableOf(cap, persona) {
   return isJa(cap.text) && cap.companion ? cap.companion : cap.text;
 }
 
+// ---- how the test machine did. The lesson clock is compared with the wall clock in windows of about five seconds; a
+// measured time is not to be trusted where the clock ran outside 90 to 110 % or the page stood still for more than
+// half a second (HOLD_MS), and the whole run is not when the clock ran below 75 % over all or the page stood still
+// for more than five seconds at one time.
+const HOLD_MS = 500;
+function machine(log) {
+  const fr = (log.frames || []).slice(1), // the first window holds the start of the page
+    rates = fr.map((f) => f.clockRate).filter((x) => x != null).sort((a, b) => a - b),
+    gaps = fr.map((f) => f.maxGapMs || 0),
+    load = ((log.machine && log.machine.load) || []).map((x) => x.load1),
+    drawn = fr.map((f) => f.drawnPerSecond).sort((a, b) => a - b);
+  let sumR = 0,
+    sumT = 0;
+  for (const f of fr) {
+    const dt = f.from == null ? 5 : f.t - f.from;
+    if (f.clockRate != null) (sumR += f.clockRate * dt), (sumT += dt);
+  }
+  const m = {
+    cpus: (log.machine && log.machine.cpus) || null,
+    load: load.length ? { start: load[0], highest: Math.max(...load), mean: round(load.reduce((a, b) => a + b, 0) / load.length, 2) } : null,
+    clock: rates.length ? { median: rates[rates.length >> 1], lowest: rates[0], highest: rates[rates.length - 1], overall: round(sumR / Math.max(0.01, sumT), 3) } : null,
+    windows: fr.length,
+    windowsOffPace: fr.filter((f) => f.clockRate != null && (f.clockRate < 0.9 || f.clockRate > 1.1)).length,
+    windowsHeldUp: fr.filter((f) => (f.maxGapMs || 0) > HOLD_MS).length,
+    longestHoldUpMs: gaps.length ? Math.max(...gaps) : null,
+    drawnPerSecond: drawn.length ? { median: drawn[drawn.length >> 1], lowest: drawn[0], highest: drawn[drawn.length - 1] } : null,
+    tooSlow: null,
+  };
+  if (log.meta.pacer !== 'off' && m.clock && m.clock.overall < 0.75) m.tooSlow = `the lesson clock ran at ${Math.round(m.clock.overall * 100)} % of real time over the whole run`;
+  else if (m.longestHoldUpMs != null && m.longestHoldUpMs > 5000) m.tooSlow = `the page stood still for ${round(m.longestHoldUpMs / 1000)} s at one time`;
+  const pct = (x) => Math.round(x * 100) + ' %';
+  m.sentence =
+    (m.cpus ? `The test machine has ${m.cpus} processor cores` : 'The test machine') +
+    (m.load ? `; its load average (1 minute) was ${m.load.start} at the start and at most ${m.load.highest} during the run${m.cpus && m.load.highest > m.cpus ? ', which is more than it has cores' : ''}` : '') +
+    '. ' +
+    (m.clock ? `The lesson clock ran at ${pct(m.clock.lowest)} to ${pct(m.clock.highest)} of real time (typically ${pct(m.clock.median)}), and the page stood still for up to ${round(m.longestHoldUpMs / 1000, 2)} s at a time` : 'The pace of the lesson clock was not measured (the run was too short)') +
+    (m.drawnPerSecond ? `; the picture was drawn ${m.drawnPerSecond.lowest} to ${m.drawnPerSecond.highest} times a second.` : '.');
+  return m;
+}
+// the pace of the machine around one measurement that ran from t0 to t1 (seconds into the run)
+function paceAround(log, t0, t1) {
+  if (t0 == null) return null;
+  if (t1 == null || t1 < t0) t1 = t0;
+  const near = (log.frames || []).filter((f, i) => i > 0 && f.t >= t0 - 0.5 && (f.from == null ? f.t - 5 : f.from) <= t1 + 0.5);
+  if (!near.length) return null;
+  const rates = near.map((f) => f.clockRate).filter((x) => x != null),
+    lo = Math.min(...rates),
+    hi = Math.max(...rates),
+    hold = Math.max(...near.map((f) => f.maxGapMs || 0)),
+    why = [];
+  if (lo < 0.9 || hi > 1.1) why.push(`the lesson clock ran at ${Math.round(lo * 100)} to ${Math.round(hi * 100)} % of real time`);
+  if (hold > HOLD_MS) why.push(`the page stood still for ${round(hold / 1000, 2)} s`);
+  return { clockRate: [lo, hi], holdUpMs: hold, reliable: !why.length, why: why.join(' and ') };
+}
+// how the run ended: one word for scripts (and an exit code), one sentence for people
+function outcomeOf(log) {
+  const m = log.meta,
+    mach = machine(log);
+  if (m.toolError) return { id: 'tool-error', exit: 4, text: 'The tool itself failed, so this run allows no conclusion about the page.' };
+  if (mach.tooSlow) return { id: 'machine-too-slow', exit: 5, text: `The test machine was too slow (${mach.tooSlow}), so this run allows no conclusion about the page.` };
+  if (m.gaveUp) return { id: 'gave-up', exit: 2, text: `The participant gave up in step ${m.gaveUp.step}.` };
+  if (m.timeUp) return { id: 'time-limit', exit: 3, text: `The run was cut short by its own time limit of ${m.maxMinutes} minutes${m.endCardAt != null ? ', after the end card had been reached' : ', before the end card'}. That is no conclusion about the page: look at what the participant was doing when the time ran out, and run again with a longer limit.` };
+  if (m.endCardAt == null) return { id: 'tool-error', exit: 4, text: 'The run ended before the end card without a reason on record. That is a fault of the tool, not a finding about the page.' };
+  return { id: 'finished', exit: 0, text: 'The participant went through the lesson to the end card.' };
+}
+
 function findings(log, persona) {
   const F = [],
     fast = !!log.meta.fast,
-    shots = log.shots || [];
+    shots = log.shots || [],
+    mach = machine(log),
+    outcome = outcomeOf(log),
+    cutShort = outcome.id === 'time-limit' || outcome.id === 'tool-error' || outcome.id === 'machine-too-slow';
+  // a finding that rests on a measured time: was the machine keeping pace around it?
+  const timed = (f, t0, t1) => {
+    f.timeBased = true;
+    const p = paceAround(log, t0, t1);
+    if (!p) return f;
+    f.timing = { clockRate: p.clockRate, holdUpMs: p.holdUpMs };
+    if (!p.reliable) f.unreliable = `not reliable on this machine: around this measurement ${p.why}`;
+    return f;
+  };
   const shotAt = (t) => {
     if (t == null || !shots.length) return null;
     // the screenshot taken closest to that moment (prefer one taken just after it)
@@ -43,6 +121,13 @@ function findings(log, persona) {
     if (f.shot != null) f.screenshot = 'shots/' + String(f.shot).padStart(3, '0') + '.png';
     F.push(f);
   };
+  // for a figure taken over many lines (a median): not reliable when the machine was out of pace in more than half of
+  // the windows it was taken in
+  const timedOverRun = (f) => {
+    f.timeBased = true;
+    if (mach.windows && Math.max(mach.windowsOffPace, mach.windowsHeldUp) > mach.windows / 2) f.unreliable = `not reliable on this machine: in ${Math.max(mach.windowsOffPace, mach.windowsHeldUp)} of ${mach.windows} five-second windows the lesson clock was off pace or the page stood still for more than ${HOLD_MS / 1000} s`;
+    return f;
+  };
   const ev = (type) => (log.events || []).filter((e) => e.type === type);
   const mainSteps = (log.steps || []).filter((s) => (s.mode || 'main') === 'main');
   const expected = (log.meta.truthSteps || []).length || Math.max(9, ...mainSteps.map((s) => s.n));
@@ -51,38 +136,73 @@ function findings(log, persona) {
   const endCard = log.meta.endCardAt != null;
 
   // ---- 1. did the participant get through?
-  if (log.meta.gaveUp) add({ type: 'gave-up', severity: 'critical', title: `Gave up in step ${log.meta.gaveUp.step}`, detail: `The participant stopped the visit: ${log.meta.gaveUp.reason}.`, threshold: `patience ${persona.patience.seconds} s, then at most six controls tried${persona.patience.giveUp ? `, giving up after ${persona.patience.giveUp} s` : ''}`, measured: `gave up at ${round(log.meta.gaveUp.t)} s`, t: log.meta.gaveUp.t, step: log.meta.gaveUp.step });
-  if (!endCard && !log.meta.gaveUp) add({ type: 'end-not-reached', severity: 'critical', title: 'The end card was not reached', detail: log.meta.timeUp ? `The visit was stopped after ${log.meta.maxMinutes} minutes in step ${lastStep}.` : `The visit ended in step ${lastStep} of ${expected} without the end card.`, threshold: 'every step and the end card are reached', measured: `last step reached: ${lastStep} of ${expected}`, t: log.meta.seconds, step: lastStep });
+  if (log.meta.gaveUp) add({ type: 'gave-up', severity: 'critical', title: `Gave up in step ${log.meta.gaveUp.step}`, detail: `The participant stopped the visit: ${log.meta.gaveUp.reason}.`, threshold: `patience ${persona.patience.seconds} s, then at most six controls tried${persona.patience.giveUp ? `, giving up after ${persona.patience.giveUp} s` : ''}; a task that cannot be done by any way the page names ends the visit at once`, measured: `gave up at ${round(log.meta.gaveUp.t)} s`, t: log.meta.gaveUp.t, step: log.meta.gaveUp.step });
+  // a run that was cut short (its own time limit, a fault of the tool, a machine that was too slow) is no finding about
+  // the page: it is said once, as such
+  if (outcome.id === 'time-limit') add({ type: 'run-cut-short', severity: 'info', title: `The run was cut short by its own time limit (${log.meta.maxMinutes} minutes): no conclusion`, detail: `It stopped in step ${lastStep}${endCard ? ', after the end card' : ', before the end card'}. This says nothing about the page by itself: read the last entries of the time line to see what the participant was doing, and run again with a longer --max-minutes.`, threshold: 'the run ends by itself (end card, or the participant gives up)', measured: `stopped at ${round(log.meta.seconds)} s`, t: log.meta.seconds, step: lastStep });
+  else if (outcome.id === 'tool-error' && !ev('tool-error').length) add({ type: 'tool-error', severity: 'info', title: 'The run ended before the end card without a reason on record', detail: outcome.text, threshold: '-', measured: '-', t: log.meta.seconds, step: lastStep });
   const missed = [];
   for (let n = 1; n <= expected; n++) if (!reachedSet.includes(n)) missed.push(n);
-  if (missed.length && reachedSet.length) add({ type: 'step-not-reached', severity: missed.some((n) => n < lastStep) ? 'medium' : 'high', title: `Step${missed.length > 1 ? 's' : ''} ${missed.join(', ')} not reached`, detail: missed.some((n) => n < lastStep) ? 'The participant jumped over these steps.' : 'The visit ended before these steps.', threshold: `${expected} steps`, measured: `reached: ${reachedSet.join(', ')}`, t: log.meta.seconds, step: lastStep });
+  if (missed.length && reachedSet.length) add({ type: 'step-not-reached', severity: cutShort ? 'info' : missed.some((n) => n < lastStep) ? 'medium' : 'high', title: `Step${missed.length > 1 ? 's' : ''} ${missed.join(', ')} not reached`, detail: cutShort ? 'The run was cut short before these steps (no conclusion about the page).' : missed.some((n) => n < lastStep) ? 'The participant jumped over these steps.' : 'The visit ended before these steps.', threshold: `${expected} steps`, measured: `reached: ${reachedSet.join(', ')}`, t: log.meta.seconds, step: lastStep });
 
   // ---- 2. stuck moments and dead clicks
-  for (const k of log.stuck || [])
-    add({ type: 'stuck', severity: k.gaveUp ? 'critical' : 'high', title: `Stuck in step ${k.step}: nothing told me what to do`, detail: `${k.reason}. Waited from ${k.from} s; then tried: ${k.tried.length ? k.tried.map(q).join(', ') : 'nothing'}${k.resolved ? `; got going again at ${k.resolved} s` : k.gaveUp ? '; gave up' : ''}.`, threshold: `no cue for what to do next for ${fast ? 'the quick-run patience (at most 8 s)' : persona.patience.seconds + ' s (this persona’s patience)'}`, measured: `${round(k.noticed - k.from)} s without a cue${k.seconds ? `, ${k.seconds} s until it went on` : ''}; ${k.dead} of ${k.tried.length} tries changed nothing`, t: k.noticed, step: k.step, shot: k.shot });
-  for (const a of (log.actions || []).filter((x) => x.dead))
-    add({ type: 'dead-click', severity: 'medium', title: `Nothing happened after I ${a.verb} ${a.label ? q(short(a.label, 40)) : ''}`.trim(), detail: `Nothing visible changed within 1.8 s (no text, no control, no progress bar). Why I did it: ${a.why}.`, threshold: 'a visible change within 1.8 s of a click, tap or key press', measured: 'no visible change', t: a.t, step: a.step, shot: a.shot });
+  for (const k of log.stuck || []) {
+    const n = k.tried.length,
+      tries = !n ? 'no control was tried' : n === 1 && !k.dead ? (k.resolved ? 'the first control I tried got me going again' : 'one control tried') : `${k.dead} of the ${n} controls I tried did nothing`;
+    add(timed({ type: 'stuck', severity: k.gaveUp ? 'critical' : 'high', title: `Stuck in step ${k.step}: nothing told me what to do`, detail: `${k.reason}. Waited from ${k.from} s; then tried: ${n ? k.tried.map(q).join(', ') : 'nothing'}${k.resolved ? `; got going again at ${k.resolved} s` : k.gaveUp ? '; gave up' : ''}.`, threshold: `no cue for what to do next for ${fast ? 'the quick-run patience (at most 8 s)' : persona.patience.seconds + ' s (this persona’s patience)'}`, measured: `${round(k.noticed - k.from)} s without a cue${k.seconds ? `, ${k.seconds} s until it went on` : ''}; ${tries}`, t: k.noticed, step: k.step, shot: k.shot }, k.from, k.noticed));
+  }
+  for (const a of (log.actions || []).filter((x) => x.dead)) {
+    const w = a.waited == null ? 1.8 : a.waited;
+    add(timed({ type: 'dead-click', severity: 'medium', title: `Nothing happened after I ${a.verb} ${a.label ? q(short(a.label, 40)) : ''}`.trim(), detail: `Within ${w} s nothing happened that could be tied to it: no change of the control itself, of its panel, of a window, of the step or of the task, and no speech that began or stopped. (Caption lines and progress bars that were running anyway are not counted.) Why I did it: ${a.why}.`, threshold: `an effect that can be tied to the click, tap or key press within ${w} s (the wait used here; it is 1.8 s, 1.2 s in a quick run, and longer when the machine holds the page up)`, measured: `no such effect within ${w} s`, t: a.t, step: a.step, shot: a.shot }, a.t, a.effectAt));
+  }
+  const movedAway = ev('moved');
+  if (movedAway.length) add({ type: 'control-moved-before-press', severity: 'low', title: `${movedAway.length} time${movedAway.length > 1 ? 's' : ''} a control moved or went away just as I was about to press it`, detail: `${movedAway[0].what.charAt(0).toUpperCase() + movedAway[0].what.slice(1)}. (The tool takes a screenshot before each press, about a second on this machine; a learner needs a moment to move the hand, too. Nothing was pressed.)`, threshold: 'a control stays where it is between aiming and pressing', measured: `${movedAway.length} time(s)`, t: movedAway[0].t, step: movedAway[0].step, shot: movedAway[0].shot, items: movedAway.map((e) => ({ t: e.t, step: e.step, what: e.what })) });
 
   // ---- 3. the interactive stages
-  const stages = (log.stages || []).map((s) => ({ n: s.n, step: s.step, instruction: s.instruction, readable: s.readable || s.instruction, how: s.how.join(' + ') || 'nothing', secondsToFirstAction: s.firstActionAt == null ? null : round(s.firstActionAt - s.from), seconds: s.seconds == null ? null : s.seconds, actions: s.actions, strokes: s.strokes || undefined, wrongAttempts: s.wrong, buttons: s.buttons, done: s.doneAt != null }));
+  const stages = (log.stages || []).map((s) => {
+    const p = paceAround(log, s.from, s.doneAt == null ? s.from : s.doneAt);
+    return { n: s.n, step: s.step, instruction: s.instruction, readable: s.readable || s.instruction, how: s.how.join(' + ') || 'nothing', secondsToFirstAction: s.firstActionAt == null ? null : round(s.firstActionAt - s.from), seconds: s.seconds == null ? null : s.seconds, actions: s.actions, strokes: s.strokes || undefined, strokesOffTheBowl: s.strokesOffTheBowl || undefined, wrongAttempts: s.wrong, buttons: s.buttons, done: s.doneAt != null, blocked: s.blocked || undefined, timeUnreliable: p && !p.reliable ? p.why : undefined };
+  });
   for (const s of log.stages || []) {
-    if (s.wrong > 0) add({ type: 'wrong-attempts', severity: 'medium', title: `${s.wrong} wrong attempt${s.wrong > 1 ? 's' : ''} at the task ${q(short(s.readable || s.instruction, 60))}`, detail: `From the instruction appearing to the task being done: ${s.seconds == null ? 'not done' : s.seconds + ' s'}; ${s.actions} actions (${s.how.join(' + ')}).`, threshold: 'no attempt without effect', measured: `${s.wrong} wrong of ${s.actions}`, t: s.from, step: s.step });
-    if (s.doneAt == null && !endCard) add({ type: 'task-not-done', severity: 'high', title: `Task not completed: ${q(short(s.readable || s.instruction, 60))}`, detail: 'The visit ended while this task was still open.', threshold: 'every task of “Your turn” is completed', measured: `${s.actions} actions, not completed`, t: s.from, step: s.step });
+    if (s.wrong > 0) add({ type: 'wrong-attempts', severity: 'medium', title: `${s.wrong} attempt${s.wrong > 1 ? 's' : ''} without effect at the task ${q(short(s.readable || s.instruction, 60))}`, detail: `From the instruction appearing to the task being done: ${s.seconds == null ? 'not done' : s.seconds + ' s'}; ${s.actions} actions (${s.how.join(' + ')}). Counted: presses without effect, strokes on the place the instruction pointed to that did nothing, and controls tried while stuck.${s.workedOff ? ` It worked when I moved to ${s.workedOff}.` : ''}`, threshold: 'no attempt without effect', measured: `${s.wrong} without effect of ${s.actions}`, t: s.from, step: s.step });
+    if (s.doneAt == null && !endCard) add({ type: 'task-not-done', severity: cutShort ? 'info' : 'high', title: `Task ${cutShort ? 'open when the run was cut short' : 'not completed'}: ${q(short(s.readable || s.instruction, 60))}`, detail: cutShort ? 'The run was cut short while this task was still open (no conclusion about the page).' : 'The visit ended while this task was still open.', threshold: 'every task of “Your turn” is completed', measured: `${s.actions} actions, not completed`, t: s.from, step: s.step });
+    if (s.blocked) add({ type: 'task-blocked', severity: 'critical', title: `The task could not be done by any way the page names: ${q(short(s.readable || s.instruction, 60))}`, detail: `${s.blocked.charAt(0).toUpperCase() + s.blocked.slice(1)}. ${s.strokes ? s.strokes + ' strokes were made. ' : ''}No unrelated control was pressed to get out of it.`, threshold: 'a task can be done the way its instruction says', measured: `${s.actions} actions, blocked`, t: s.from, step: s.step });
   }
 
   // ---- 4. captions: time on screen against the time this persona needs to read them
   const caps = (log.captions || []).filter((c) => c.to != null && c.endedBy === 'page');
-  const shortCaps = [];
+  const shortCaps = [],
+    withVoice = []; // lines that stayed until their speech had ended: they follow the voice
   for (const c of caps) {
     const text = readableOf(c, persona),
       need = readNeed(text, persona);
-    if (c.seconds < need * 0.9) shortCaps.push({ n: c.n, step: c.step, text, onScreen: c.seconds, need: round(need), ratio: round(c.seconds / need, 2), t: c.from });
+    if (c.seconds >= need * 0.9) continue;
+    const p = paceAround(log, c.from, c.to),
+      item = { n: c.n, step: c.step, text, onScreen: c.seconds, need: round(need), ratio: round(c.seconds / need, 2), t: c.from, unreliable: p && !p.reliable ? p.why : undefined },
+      spoken = (log.narration || []).filter((l) => l.caption === c.n && l.start != null && l.end != null && !l.cut),
+      speechEnd = spoken.length ? Math.max(...spoken.map((l) => l.end)) : null;
+    if (persona.voice && speechEnd != null && c.to >= speechEnd - 0.3) withVoice.push(Object.assign(item, { speech: round(speechEnd - Math.min(...spoken.map((l) => l.start))) }));
+    else shortCaps.push(item);
   }
   const byStep = new Map();
   for (const c of shortCaps) byStep.set(c.step, (byStep.get(c.step) || []).concat(c));
+  const readLine = `on screen for at least 90 % of this persona's reading time (${persona.reading.caption === 'ja' ? persona.reading.cpm + ' characters' : persona.reading.wpm + ' words'} a minute, plus 0.4 s)`;
   for (const [step, list] of byStep) {
-    const worst = list.slice().sort((a, b) => a.ratio - b.ratio)[0];
-    add({ type: 'caption-too-short', severity: worst.ratio < 0.5 ? 'high' : worst.ratio < 0.75 ? 'medium' : 'low', title: `Step ${step}: ${list.length} caption line${list.length > 1 ? 's' : ''} gone before I could read ${list.length > 1 ? 'them' : 'it'}`, detail: `Shortest: ${q(short(worst.text, 80))} was on screen ${worst.onScreen} s; reading it takes me about ${worst.need} s.`, threshold: `on screen for at least 90 % of this persona's reading time (${persona.reading.caption === 'ja' ? persona.reading.cpm + ' characters' : persona.reading.wpm + ' words'} a minute, plus 0.4 s)`, measured: `${worst.onScreen} s on screen against ${worst.need} s needed (${Math.round(worst.ratio * 100)} %)`, t: worst.t, step, items: list });
+    // decided by the lines measured while the machine kept pace, when there are any
+    const sound = list.filter((x) => !x.unreliable),
+      worst = (sound.length ? sound : list).slice().sort((a, b) => a.ratio - b.ratio)[0];
+    const f = { type: 'caption-too-short', severity: worst.ratio < 0.5 ? 'high' : worst.ratio < 0.75 ? 'medium' : 'low', title: `Step ${step}: ${list.length} caption line${list.length > 1 ? 's' : ''} gone before I could read ${list.length > 1 ? 'them' : 'it'}`, detail: `Shortest: ${q(short(worst.text, 80))} was on screen ${worst.onScreen} s; reading it takes me about ${worst.need} s.${persona.voice ? ' The line left before its speech had ended, or was not spoken.' : ' This persona has the voice off and reads only.'}`, threshold: readLine, measured: `${worst.onScreen} s on screen against ${worst.need} s needed (${Math.round(worst.ratio * 100)} %)`, t: worst.t, step, items: list, timeBased: true };
+    if (!sound.length) f.unreliable = `not reliable on this machine: around this measurement ${worst.unreliable}`;
+    add(f);
+  }
+  if (withVoice.length) {
+    // said once for the whole visit: the caption stays exactly as long as its speech, which is shorter than this persona's
+    // reading time. A learner who listens is served; one who only reads at this speed is not.
+    const sound = withVoice.filter((x) => !x.unreliable),
+      worst = (sound.length ? sound : withVoice).slice().sort((a, b) => a.ratio - b.ratio)[0];
+    const f = { type: 'captions-follow-voice', severity: 'low', title: `Captions follow the voice and are too quick to read alone (${withVoice.length} of ${caps.length} lines)`, detail: `These lines stayed until their speech had ended, and that was shorter than this persona's reading time. For example ${q(short(worst.text, 80))}: on screen ${worst.onScreen} s, speech ${worst.speech} s, reading it takes about ${worst.need} s. A learner who listens gets every line; one who reads without the sound at this speed does not.`, threshold: readLine + '; reported once, as low, when the line stayed until its speech had ended', measured: `${withVoice.length} lines; shortest ${worst.onScreen} s against ${worst.need} s needed (${Math.round(worst.ratio * 100)} %)`, t: worst.t, step: worst.step, items: withVoice, timeBased: true };
+    if (!sound.length) f.unreliable = `not reliable on this machine: around this measurement ${worst.unreliable}`;
+    add(f);
   }
 
   // ---- 5. narration
@@ -100,7 +220,7 @@ function findings(log, persona) {
     }
     for (const [key, list] of groups) {
       const l = list[0];
-      add({ type: 'speech-cut-by-my-action', severity: persona.next.waitForSpeech ? 'medium' : 'low', title: `Speech was cut off ${list.length} time${list.length > 1 ? 's' : ''} ${/^when/.test(key) ? key : 'by ' + key}`, detail: `For example ${l.captionText ? 'the line ' + q(short(l.captionText, 70)) : l.text ? q(short(l.text, 70)) : 'a line'} stopped after ${round(l.end - l.start)} s of ${l.full} s. ${persona.next.waitForSpeech ? 'This persona waits for a line to finish before acting, so either the page asked for the action while speech was still running, or the speech began while the participant was already acting.' : 'This persona does not wait for speech.'}`, threshold: 'a spoken line plays to its end when the participant behaves as the persona normally does', measured: `${list.length} line(s) cut; first: ${round(l.end - l.start)} s of ${l.full} s`, t: l.end, step: l.step, items: list.map((x) => ({ t: x.end, step: x.step, line: x.captionText || x.text || '', played: round(x.end - x.start), full: x.full })) });
+      add(timed({ type: 'speech-cut-by-my-action', severity: persona.next.waitForSpeech ? 'medium' : 'low', title: `Speech was cut off ${list.length} time${list.length > 1 ? 's' : ''} ${/^when/.test(key) ? key : 'by ' + key}`, detail: `For example ${l.captionText ? 'the line ' + q(short(l.captionText, 70)) : l.text ? q(short(l.text, 70)) : 'a line'} stopped after ${round(l.end - l.start)} s of ${l.full} s. ${persona.next.waitForSpeech ? 'This persona waits for a line to finish before acting, so either the page asked for the action while speech was still running, or the speech began while the participant was already acting.' : 'This persona does not wait for speech.'}`, threshold: 'a spoken line plays to its end when the participant behaves as the persona normally does', measured: `${list.length} line(s) cut; first: ${round(l.end - l.start)} s of ${l.full} s`, t: l.end, step: l.step, items: list.map((x) => ({ t: x.end, step: x.step, line: x.captionText || x.text || '', played: round(x.end - x.start), full: x.full })) }, l.start, l.end));
     }
   }
   if (cutByPage.length) {
@@ -112,7 +232,7 @@ function findings(log, persona) {
     const silentCaps = (log.captions || []).filter((c) => !spoken.has(c.n) && (c.to == null ? log.meta.seconds - c.from : c.seconds) >= 1.5 && !(c.endedBy === 'me' && c.seconds < 2.5));
     if (silentCaps.length) {
       const c = silentCaps[0];
-      add({ type: 'line-not-spoken', severity: 'high', title: `${silentCaps.length} caption line${silentCaps.length > 1 ? 's were' : ' was'} never spoken`, detail: `The voice was on, and no speech started with these captions. First: ${q(short(c.text, 80))} (step ${c.step}).`, threshold: 'with the voice on, speech starts within 0.7 s of every caption line', measured: `${silentCaps.length} of ${(log.captions || []).length} caption lines without speech`, t: c.from, step: c.step, items: silentCaps.map((x) => ({ t: x.from, step: x.step, text: x.text })) });
+      add(timed({ type: 'line-not-spoken', severity: 'high', title: `${silentCaps.length} caption line${silentCaps.length > 1 ? 's were' : ' was'} never spoken`, detail: `The voice was on, and no speech started with these captions. First: ${q(short(c.text, 80))} (step ${c.step}).`, threshold: 'with the voice on, speech starts within 0.7 s of every caption line', measured: `${silentCaps.length} of ${(log.captions || []).length} caption lines without speech`, t: c.from, step: c.step, items: silentCaps.map((x) => ({ t: x.from, step: x.step, text: x.text })) }, c.from, c.from + 1.5));
     }
   } else if (started.length) {
     const l = started[0];
@@ -127,7 +247,7 @@ function findings(log, persona) {
       b = sorted[i];
     if (a.end != null && b.start < a.end - 0.15) overlaps.push({ t: b.start, step: b.step, seconds: round(Math.min(a.end, b.end == null ? a.end : b.end) - b.start, 2), first: a.captionText || a.text || '', second: b.captionText || b.text || '' });
   }
-  if (overlaps.length) add({ type: 'overlapping-speech', severity: 'medium', title: `Two voices at once, ${overlaps.length} time${overlaps.length > 1 ? 's' : ''}`, detail: `First: ${q(short(overlaps[0].second, 60))} began ${overlaps[0].seconds} s before ${q(short(overlaps[0].first, 60))} had ended.`, threshold: 'no two spoken lines overlap by more than 0.15 s', measured: `${overlaps.length} overlaps, longest ${Math.max(...overlaps.map((o) => o.seconds))} s`, t: overlaps[0].t, step: overlaps[0].step, items: overlaps });
+  if (overlaps.length) add(timed({ type: 'overlapping-speech', severity: 'medium', title: `Two voices at once, ${overlaps.length} time${overlaps.length > 1 ? 's' : ''}`, detail: `First: ${q(short(overlaps[0].second, 60))} began ${overlaps[0].seconds} s before ${q(short(overlaps[0].first, 60))} had ended.`, threshold: 'no two spoken lines overlap by more than 0.15 s', measured: `${overlaps.length} overlaps, longest ${Math.max(...overlaps.map((o) => o.seconds))} s`, t: overlaps[0].t, step: overlaps[0].step, items: overlaps }, overlaps[0].t, overlaps[0].t + overlaps[0].seconds));
   // (a line stopped within its first second has not reached its first sound yet: that is a cut, not silence)
   const silent = started.filter((l) => l.clipSilent || (l.outputSilent && l.end != null && l.end - l.start >= 1));
   if (silent.length) add({ type: 'silent-narration', severity: 'high', title: `${silent.length} spoken line${silent.length > 1 ? 's' : ''} carried no sound`, detail: `The page started ${silent.length} of ${started.length} recorded lines, and ${silent.some((l) => l.clipSilent) ? 'the clips contain only silence' : 'nothing above −74 dBFS reached the audio output'}. First: ${q(short(silent[0].captionText || '', 70))}.`, threshold: 'a started line reaches the output above −60 LUFS', measured: `${silent.length} silent of ${started.length}`, t: silent[0].start, step: silent[0].step });
@@ -141,7 +261,7 @@ function findings(log, persona) {
     if (d <= -4) add({ type: 'voice-too-quiet', severity: d <= -8 ? 'high' : 'medium', title: `The recorded voice is about ${Math.abs(Math.round(d))} dB quieter than normal speech level`, detail: (A.plain || []).slice(0, 2).join(' '), threshold: `within 4 dB of ${A.reference.lufs} LUFS (${A.reference.why})`, measured: `${S.playedLufsMedian} LUFS as played (clip files: ${S.clipLufsMedian} LUFS)`, t: firstRec.start, step: firstRec.step });
     if (S.playedLufsRange && S.playedLufsRange[1] - S.playedLufsRange[0] > 6) add({ type: 'voice-uneven', severity: 'medium', title: 'The spoken lines differ in loudness', detail: `From ${S.playedLufsRange[0]} to ${S.playedLufsRange[1]} LUFS between lines.`, threshold: 'all lines within 6 dB of each other', measured: `${round(S.playedLufsRange[1] - S.playedLufsRange[0])} dB spread`, t: firstRec.start, step: firstRec.step });
     if (S.bitrateKbps && S.bitrateKbps < 48) add({ type: 'voice-low-bitrate', severity: 'medium', title: `The voice clips are only ${S.bitrateKbps} kbit/s`, detail: `MP3 speech below about 48 kbit/s sounds rough (${S.codec}, ${S.sampleRate} Hz, ${S.channels === 1 ? 'mono' : 'stereo'}).`, threshold: '48 kbit/s or more', measured: `${S.bitrateKbps} kbit/s`, t: firstRec.start, step: firstRec.step });
-    if (S.captionToSoundMedian != null && S.captionToSoundMedian > 0.7) add({ type: 'voice-late', severity: 'medium', title: `Sound begins ${S.captionToSoundMedian} s after the caption`, detail: `Typical line; the longest wait was ${S.captionToSoundMax} s. The clips start with ${S.leadSilenceMedian} s of silence.`, threshold: 'sound within 0.7 s of the caption', measured: `${S.captionToSoundMedian} s (median)`, t: firstRec.start, step: firstRec.step });
+    if (S.captionToSoundMedian != null && S.captionToSoundMedian > 0.7) add(timedOverRun({ type: 'voice-late', severity: 'medium', title: `Sound begins ${S.captionToSoundMedian} s after the caption`, detail: `Typical line; the longest wait was ${S.captionToSoundMax} s. The clips start with ${S.leadSilenceMedian} s of silence.`, threshold: 'sound within 0.7 s of the caption', measured: `${S.captionToSoundMedian} s (median)`, t: firstRec.start, step: firstRec.step }));
   }
 
   // ---- 7. text size and contrast
@@ -160,16 +280,38 @@ function findings(log, persona) {
     add({ type: 'low-contrast-text', severity: 'medium', title: `${lowTexts.length} hint${lowTexts.length > 1 ? 's' : ''} or label${lowTexts.length > 1 ? 's' : ''} hard to read against the background`, detail: `Worst: ${q(short(w.text, 70))}: ${w.contrast.median}:1 over most of its length and ${w.contrast.lowest}:1 at its worst part (${w.contrast.partsBelow} of ${w.contrast.parts} parts below 4.5:1). Text that lies directly on the 3D picture changes contrast with whatever is behind it.`, threshold: '4.5:1 over the text, and no quarter of it below 3:1', measured: `${w.contrast.median}:1 typical, ${w.contrast.lowest}:1 worst part`, t: w.first, step: w.step, shot: w.contrast.shot, items: lowTexts.slice(0, 20).map((x) => ({ text: short(x.text, 80), contrast: x.contrast.median, lowest: x.contrast.lowest, step: x.step })) });
   }
   const cut = texts.filter((x) => x.clipped || x.offscreen);
-  if (cut.length) add({ type: 'text-cut-off', severity: 'low', title: `${cut.length} piece${cut.length > 1 ? 's' : ''} of text cut off at the edge of its box or of the screen`, detail: `For example ${q(short(cut[0].text, 70))}.`, threshold: 'all of a text is inside its box and the screen', measured: `${cut.length} cut off`, t: cut[0].first, step: cut[0].step, items: cut.slice(0, 15).map((x) => ({ text: short(x.text, 80), step: x.step })) });
+  if (cut.length) add({ type: 'text-cut-off', severity: 'low', title: `${cut.length} piece${cut.length > 1 ? 's' : ''} of text cut off at the side of its box or of the screen`, detail: `For example ${q(short(cut[0].text, 70))}.`, threshold: 'all of a text is inside its box and the screen', measured: `${cut.length} cut off`, t: cut[0].first, step: cut[0].step, items: cut.slice(0, 15).map((x) => ({ text: short(x.text, 80), step: x.step })) });
+  // text cut off below or above by a box that clips or scrolls: answers the participant asked for first
+  const cutAnswers = log.cutAnswers || [];
+  if (cutAnswers.length) {
+    const w = cutAnswers.slice().sort((a, b) => b.hiddenLines - a.hiddenLines)[0];
+    add({ type: 'answer-cut-off', severity: 'medium', title: `${cutAnswers.length} answer${cutAnswers.length > 1 ? 's were' : ' was'} cut off by the box ${cutAnswers.length > 1 ? 'they appear' : 'it appears'} in`, detail: `After ${q(short(w.question, 50))}, ${w.hiddenLines} of ${w.lines} lines of the answer were hidden below the edge of a box ${w.boxHeight} px high. I could read ${q(short(w.visible, 110))} and then ${w.scrolled || 'did not scroll'}${w.afterScroll ? `; after that I could read ${q(short(w.afterScroll, 110))}` : ''}. Nothing on screen says that the box scrolls.`, threshold: 'an answer is readable in full without scrolling inside a box', measured: `${w.hiddenLines} of ${w.lines} lines hidden in a box ${w.boxHeight} px high`, t: w.t, step: w.step, items: cutAnswers.map((x) => ({ question: x.question, step: x.step, hiddenLines: x.hiddenLines, lines: x.lines, boxHeight: x.boxHeight, scrolled: x.scrolled, visible: short(x.visible, 120) })) });
+  }
+  const cutOther = (log.cutTexts || []).filter((x) => !cutAnswers.some((a) => a.step === x.step && (a.visible || '').includes(x.visible.slice(0, 40))));
+  if (cutOther.length) {
+    const w = cutOther.slice().sort((a, b) => b.hiddenLines - a.hiddenLines)[0];
+    add({ type: 'text-cut-off-in-box', severity: 'low', title: `${cutOther.length} piece${cutOther.length > 1 ? 's' : ''} of text cut off below or above by the box ${cutOther.length > 1 ? 'they are' : 'it is'} in`, detail: `For example ${q(short(w.visible, 80))}: ${w.hiddenLines} of ${w.lines} lines were outside a box ${w.boxHeight} px high${w.scrolls ? ' that scrolls' : ' that does not scroll'}${w.region ? ` (in the panel ${q(w.region)})` : ''}. Only the visible lines were read.`, threshold: 'all lines of a text are inside its box', measured: `${w.hiddenLines} of ${w.lines} lines hidden`, t: w.t, step: w.step, items: cutOther.slice(0, 15).map((x) => ({ text: short(x.visible, 80), step: x.step, hiddenLines: x.hiddenLines, lines: x.lines, boxHeight: x.boxHeight, scrolls: x.scrolls })) });
+  }
 
-  // ---- 8. touch targets
+  // ---- 8. touch targets (the size is that of the area a finger can use: a tick box counts with its label)
   const controls = Object.values(log.seenControls || {}).filter((c) => c.usable);
   if (persona.device.touch) {
-    const tiny = controls.filter((c) => Math.min(c.width, c.height) < 44).sort((a, b) => Math.min(a.width, a.height) - Math.min(b.width, b.height));
-    if (tiny.length) {
-      const used = tiny.filter((c) => c.used > 0);
-      const w = tiny[0];
-      add({ type: 'small-touch-target', severity: used.length ? 'high' : 'medium', title: `${tiny.length} touch target${tiny.length > 1 ? 's' : ''} smaller than 44 px${used.length ? `, ${used.length} of them needed to get through` : ''}`, detail: `Smallest: ${q(short(w.name, 40))} at ${Math.round(w.width)} × ${Math.round(w.height)} px.${used.length ? ' Needed: ' + used.map((c) => `${q(short(c.name, 30))} ${Math.round(c.width)} × ${Math.round(c.height)}`).join(', ') + '.' : ''}`, threshold: 'every control at least 44 × 44 CSS px (touch)', measured: `${Math.round(w.width)} × ${Math.round(w.height)} px (smallest)`, t: w.first, step: w.step, items: tiny.slice(0, 40).map((c) => ({ name: short(c.name, 60), width: Math.round(c.width), height: Math.round(c.height), used: c.used, where: c.region || c.group || '' })) });
+    const least = (c) => Math.min(c.width, c.height),
+      size = (c) => `${Math.round(c.width)} × ${Math.round(c.height)} px`,
+      sortSmall = (a, b) => (b.used > 0 ? 1 : 0) - (a.used > 0 ? 1 : 0) || least(a) - least(b),
+      name = (c) => c.shown || c.name,
+      item = (c) => ({ name: short(name(c), 60), width: Math.round(c.width), height: Math.round(c.height), used: c.used, where: c.region || c.group || '', leavesTheLesson: c.leaves ? true : undefined });
+    const under24 = controls.filter((c) => least(c) < 24).sort(sortSmall),
+      under44 = controls.filter((c) => least(c) >= 24 && least(c) < 44).sort(sortSmall);
+    if (under24.length) {
+      const used = under24.filter((c) => c.used > 0),
+        w = under24[0];
+      add({ type: 'small-touch-target', severity: used.length ? 'high' : 'medium', title: `${under24.length} touch target${under24.length > 1 ? 's' : ''} smaller than 24 px${used.length ? `, ${used.length} of them needed to get through` : ''}`, detail: `${used.length ? 'Smallest that I needed' : 'Smallest'}: ${q(short(name(w), 40))} at ${size(w)}.${used.length > 1 ? ' Also needed: ' + used.slice(1).map((c) => `${q(short(name(c), 30))} ${size(c)}`).join(', ') + '.' : ''}`, threshold: 'at least 24 × 24 CSS px: the minimum of WCAG 2.2, success criterion 2.5.8 Target Size (Minimum), level AA', measured: `${size(w)}`, t: w.first, step: w.step, items: under24.slice(0, 40).map(item) });
+    }
+    if (under44.length) {
+      const used = under44.filter((c) => c.used > 0),
+        w = under44[0];
+      add({ type: 'touch-target-under-44', severity: used.length ? 'medium' : 'low', title: `${under44.length} touch target${under44.length > 1 ? 's' : ''} between 24 and 44 px${used.length ? `, ${used.length} of them needed to get through` : ''}`, detail: `${used.length ? 'Smallest that I needed' : 'Smallest'}: ${q(short(name(w), 40))} at ${size(w)}.${used.length > 1 ? ' Also needed: ' + used.slice(1).map((c) => `${q(short(name(c), 30))} ${size(c)}`).join(', ') + '.' : ''} These pass the minimum (24 px) and miss the recommended size.`, threshold: '44 × 44 CSS px is recommended, not required: WCAG 2.2, success criterion 2.5.5 Target Size (Enhanced), level AAA, and the 44 pt of Apple’s Human Interface Guidelines', measured: `${size(w)}`, t: w.first, step: w.step, items: under44.slice(0, 40).map(item) });
     }
   }
 
@@ -208,6 +350,7 @@ function findings(log, persona) {
 
   // ---- 11. the instructor's hands and the utensil in use, against captions and panels (from the page's debug hook)
   const truth = (log.truth || []).filter((s) => log.meta.endCardAt == null || s.t < log.meta.endCardAt);
+  const coverage = { hands: [], items: [], samplesLeftOut: truth.filter((s) => s.own).length };
   if (truth.length) {
     const cov = (p) => Array.isArray(p) && p.length > 2;
     const top = (m) => ([...m].sort((a, b) => b[1] - a[1])[0] || ['a panel'])[0];
@@ -225,6 +368,7 @@ function findings(log, persona) {
     };
     for (const s of truth) {
       if (!s.step || !s.points) continue;
+      if (s.own) continue; // a window or panel that I had opened myself was in front: that says nothing about the page
       const L = s.points.leftHand,
         R = s.points.rightHand,
         watching = s.guestPhase == null || s.guestPhase < 0;
@@ -233,9 +377,12 @@ function findings(log, persona) {
       if (!watching) {
         const name = s.guestPhase === 0 ? 'sensu' : s.guestPhase === 1 ? 'sweet' : 'bowl',
           p = s.points[name];
-        if (p && !(s.guestPhase === 1 && s.busy)) count(items, s.step + '|' + { sensu: 'the fan', sweet: 'the sweet', bowl: 'the bowl' }[name], cov(p) || p === 'off' || p === 'behind', cov(p) ? 'under ' + p[2] : 'outside the picture', s.t);
+        // (of the sweets only the first one on the dish is followed, so "outside the picture" is not known for the others)
+        if (p && !(s.guestPhase === 1 && s.busy)) count(items, s.step + '|' + { sensu: 'the fan', sweet: 'the sweet', bowl: 'the bowl' }[name], cov(p) || p === 'off' || p === 'behind', cov(p) ? 'under ' + p[2] : name === 'sweet' ? 'not in the picture where the tool looked (it follows the first sweet on the dish only)' : 'outside the picture', s.t);
       }
     }
+    coverage.hands = [...hands].map(([step, e]) => ({ step, samples: e.n, covered: e.covered, by: e.covered ? top(e.by) : null }));
+    coverage.items = [...items].map(([key, e]) => ({ step: Number(key.split('|')[0]), item: key.split('|')[1], samples: e.n, notVisible: e.covered, how: e.covered ? top(e.by) : null }));
     for (const [step, e] of hands) {
       const share = e.covered / e.n;
       if (share >= 0.25 && e.covered >= 3) add({ type: 'hands-covered', severity: share >= 0.6 ? 'high' : 'medium', title: `Step ${step}: the instructor's hands were behind a panel for ${Math.round(share * 100)} % of the time`, detail: `In ${e.covered} of ${e.n} one-second samples at least one hand lay under ${top(e.by)}. (Positions come from the page's own debug hook, projected through the camera; a person would simply see the hands disappear behind the panel.)`, threshold: 'hands covered in fewer than 25 % of samples in a step', measured: `${e.covered} of ${e.n} samples (${Math.round(share * 100)} %)`, t: e.first, step, truth: true });
@@ -243,7 +390,7 @@ function findings(log, persona) {
     for (const [key, e] of items) {
       const [step, name] = key.split('|'),
         share = e.covered / e.n;
-      if (share >= 0.25 && e.covered >= 2) add({ type: 'item-covered', severity: share >= 0.6 ? 'high' : 'medium', title: `Step ${step}: ${name} the guest is asked to use was covered or outside the picture for ${Math.round(share * 100)} % of its task`, detail: `In ${e.covered} of ${e.n} one-second samples ${name} was ${top(e.by)}. (From the page's debug hook.)`, threshold: 'the item in use is visible in at least 75 % of samples', measured: `${e.covered} of ${e.n} samples`, t: e.first, step: Number(step), truth: true });
+      if (share >= 0.25 && e.covered >= 2) add({ type: 'item-covered', severity: share >= 0.6 ? 'high' : 'medium', title: `Step ${step}: ${name} the guest is asked to use was not visible (covered or outside the picture) for ${Math.round(share * 100)} % of its task`, detail: `In ${e.covered} of ${e.n} one-second samples ${name} was ${top(e.by)}. (From the page's debug hook.)`, threshold: 'the item in use is visible in at least 75 % of samples', measured: `${e.covered} of ${e.n} samples`, t: e.first, step: Number(step), truth: true });
     }
   }
 
@@ -251,27 +398,38 @@ function findings(log, persona) {
   for (const e of ev('missing')) add({ type: 'missing-control', severity: 'high', title: short(e.what, 90), detail: e.what, threshold: 'a control the page names is on screen and usable', measured: 'not found', t: e.t, step: e.step });
   for (const e of ev('aid-missing')) add({ type: 'aid-not-offered', severity: 'low', title: short(e.what, 90), detail: e.what + ' (This persona looks for this aid; the page does not offer it here.)', threshold: 'the aids this persona uses are offered', measured: 'not found', t: e.t, step: e.step });
   for (const e of ev('no-answer')) add({ type: 'question-without-answer', severity: 'medium', title: short(e.what, 90), detail: e.what, threshold: 'an answer appears when a question is tapped', measured: 'no new text', t: e.t, step: e.step });
-  for (const e of ev('silent')) add({ type: 'no-speech-on-request', severity: 'medium', title: short(e.what, 90), detail: e.what, threshold: 'speech starts within 5 s of asking for it', measured: 'no speech', t: e.t, step: e.step });
+  for (const e of ev('silent')) add(timed({ type: 'no-speech-on-request', severity: 'medium', title: short(e.what, 90), detail: e.what, threshold: 'speech starts within 5 s of asking for it', measured: 'no speech', t: e.t, step: e.step }, e.t - 5, e.t));
   for (const e of ev('two-main-buttons')) add({ type: 'two-main-buttons', severity: 'low', title: 'Two buttons look like the main one', detail: e.what + '. The hint says “use the button” without saying which.', threshold: 'one main button at a time', measured: `${e.names.length} filled buttons`, t: e.t, step: e.step });
   for (const e of ev('same-label-behind')) add({ type: 'same-label-behind-window', severity: 'low', title: `A second ${e.names.map(q).join(', ')} shows through behind the window`, detail: e.what + '.', threshold: 'controls that do nothing are not shown beside working ones of the same name', measured: `${e.names.length} label(s) twice on screen`, t: e.t, step: e.step });
   for (const e of ev('wording')) add({ type: 'wording-not-for-touch', severity: 'medium', title: 'The instruction speaks of a pointer or of keys on a touch screen', detail: e.what, threshold: 'instructions name an input this participant has', measured: q(short(e.text, 90)), t: e.t, step: e.step });
-  for (const e of ev('blocked-spot')) add({ type: 'target-under-invisible-layer', severity: 'high', title: 'The bowl I am told to whisk over is under an invisible box', detail: e.what.charAt(0).toUpperCase() + e.what.slice(1) + '. Strokes there never reach the 3D picture. The bowl was found in the screenshot by its colour; what a touch there reaches was read from the page layout.', threshold: 'a click or touch on the visible bowl reaches the 3D picture', measured: `at ${e.at.join(', ')} the page gives the touch to ${e.by}`, t: e.t, step: e.step });
+  for (const e of ev('blocked-spot')) add({ type: 'target-under-invisible-layer', severity: e.freePart ? 'medium' : 'high', title: `Something lies on ${Math.round(e.share * 100)} % of the bowl I am told to whisk over`, detail: e.what.charAt(0).toUpperCase() + e.what.slice(1) + `. Strokes on that part never reach the 3D picture${e.freePart ? '; I whisked on the part that was free' : ', and no part of the bowl was free'}. The bowl was found in the screenshot by its colour; what a press there reaches was read from the page layout.`, threshold: 'a click or touch anywhere on the visible bowl reaches the 3D picture', measured: `${Math.round(e.share * 100)} % of the bowl's visible tea; there the page gives the press to ${e.by}`, t: e.t, step: e.step });
+  for (const e of ev('no-video')) add({ type: 'video-window-without-video', severity: 'medium', title: `${q(e.control)} opens a window without a video`, detail: e.what.charAt(0).toUpperCase() + e.what.slice(1) + '. The participant did not follow the link: it stays in the lesson.', threshold: 'a window opened by a button that says “video” shows a video', measured: `no video in the window; ${(e.links || []).length} link(s) that leave the lesson`, t: e.t, step: e.step, shot: e.shot });
+  for (const e of ev('video-failed')) add({ type: 'video-not-playable', severity: 'medium', title: `The video offered by ${q(e.control)} could not be played`, detail: e.what.charAt(0).toUpperCase() + e.what.slice(1) + '.', threshold: 'a video that is offered plays', measured: 'did not play', t: e.t, step: e.step, shot: e.shot });
+  const outside = log.outsideLinks || [];
+  if (outside.length) add({ type: 'link-leaves-lesson', severity: 'info', title: `${outside.length} link${outside.length > 1 ? 's leave' : ' leaves'} the lesson`, detail: outside.map((x) => `${q(short(x.shown || x.name, 60))} (${Math.round(x.width)} × ${Math.round(x.height)} px): ${x.why}`).join('; ') + '. Seen and measured, never followed: what is behind such a link is not part of this test.', threshold: '-', measured: `${outside.length} link(s)`, t: outside[0].t, step: outside[0].step, items: outside.map((x) => ({ name: x.shown || x.name, why: x.why, width: Math.round(x.width), height: Math.round(x.height), step: x.step, where: x.region })) });
   for (const e of ev('tool-error')) add({ type: 'tool-error', severity: 'info', title: 'The tool itself failed at this point', detail: e.what, threshold: '-', measured: '-', t: e.t, step: e.step });
+  const strays = (log.guard && log.guard.blocked) || [];
+  if (strays.length || (log.guard && log.guard.newPages)) add({ type: 'left-the-lesson', severity: 'info', title: 'Something tried to leave the lesson and was stopped by the tool', detail: `${strays.length ? `Requests to other sites were refused: ${strays.map((x) => `${x.host} (${x.count}×, first at ${x.t} s)`).join(', ')}. ` : ''}${log.guard.newPages ? `${log.guard.newPages} new tab(s) or window(s) were closed at once. ` : ''}The participant never follows a link out of the lesson; this is the second lock behind that rule.`, threshold: '-', measured: `${strays.length} host(s) refused, ${log.guard.newPages || 0} new page(s) closed`, t: strays.length ? strays[0].t : 0, step: null });
 
   // ---- 13. errors in the page, and the pace of the test machine
   const errs = new Map();
   for (const e of log.errors || []) errs.set(e.text, (errs.get(e.text) || []).concat(e));
   for (const [text, list] of errs) add({ type: 'console-error', severity: 'medium', title: `Error in the page: ${short(text, 70)}`, detail: `${list.length} time${list.length > 1 ? 's' : ''}, first at ${list[0].t} s. ${text}`, threshold: 'no errors in the browser console', measured: `${list.length}×`, t: list[0].t, step: null });
-  const rates = (log.frames || []).slice(1).map((f) => f.clockRate).filter((x) => x != null).sort((a, b) => a - b);
-  const rate = rates.length ? rates[rates.length >> 1] : null;
-  if (rate != null && rate < 0.9) add({ type: 'slow-test-machine', severity: 'info', title: `The lesson ran at ${Math.round(rate * 100)} % of real time on the test machine`, detail: 'Times measured in this run are longer than a learner would see. Run it again on a quieter machine before treating a timing as a problem.', threshold: 'lesson clock at 90 % of wall-clock time or more', measured: `${Math.round(rate * 100)} %`, t: 0, step: null });
+  const rate = mach.clock ? mach.clock.median : null;
+  const timedF = F.filter((f) => f.timeBased),
+    shaky = timedF.filter((f) => f.unreliable);
+  if (mach.tooSlow || mach.windowsOffPace || mach.windowsHeldUp || (rate != null && rate < 0.9))
+    add({ type: 'slow-test-machine', severity: 'info', title: mach.tooSlow ? `The test machine was too slow for this run: ${mach.tooSlow}` : `The test machine did not keep pace all the time (${mach.windowsOffPace + mach.windowsHeldUp > mach.windows ? mach.windows : Math.max(mach.windowsOffPace, mach.windowsHeldUp)} of ${mach.windows} five-second windows)`, detail: `${mach.sentence} In ${mach.windowsOffPace} of ${mach.windows} windows the clock was outside 90 to 110 %, and in ${mach.windowsHeldUp} the page stood still for more than ${HOLD_MS / 1000} s. ${shaky.length} of the ${timedF.length} findings that rest on a measured time fall into such windows and are marked “not reliable on this machine”. Run again on a quieter machine before treating one of those as a problem.`, threshold: `lesson clock within 90 to 110 % of the wall clock and no hold-up longer than ${HOLD_MS / 1000} s, per five-second window`, measured: mach.clock ? `clock ${Math.round(mach.clock.lowest * 100)} to ${Math.round(mach.clock.highest * 100)} %, longest hold-up ${round(mach.longestHoldUpMs / 1000, 2)} s` : 'not measured', t: 0, step: null });
 
   F.sort((a, b) => ORDER.indexOf(a.severity) - ORDER.indexOf(b.severity) || (a.t || 0) - (b.t || 0));
   const count = (s) => F.filter((f) => f.severity === s).length;
   const summary = {
     persona: persona.id,
     mode: log.meta.mode,
-    reached: `${endCard ? 'reached the end card' : log.meta.gaveUp ? 'gave up in step ' + log.meta.gaveUp.step : 'stopped in step ' + lastStep}; steps seen: ${reachedSet.join(', ') || 'none'} of ${expected}`,
+    outcome: outcome.id,
+    outcomeText: outcome.text,
+    exitCode: outcome.exit,
+    reached: `${endCard ? 'reached the end card' : log.meta.gaveUp ? 'gave up in step ' + log.meta.gaveUp.step : outcome.id === 'time-limit' ? 'cut short by the time limit in step ' + lastStep : 'stopped in step ' + lastStep}; steps seen: ${reachedSet.join(', ') || 'none'} of ${expected}`,
     endCardReached: endCard,
     stepsReached: reachedSet,
     stepsExpected: expected,
@@ -284,10 +442,14 @@ function findings(log, persona) {
     spokenLines: started.length,
     stages,
     lessonClockRate: rate,
-    drawnFramesPerSecond: (() => {
-      const d = (log.frames || []).map((f) => f.drawnPerSecond).sort((a, b) => a - b);
-      return d.length ? d[d.length >> 1] : null;
-    })(),
+    drawnFramesPerSecond: mach.drawnPerSecond ? mach.drawnPerSecond.median : null,
+    machine: mach,
+    timedFindings: timedF.length,
+    timedFindingsNotReliable: shaky.length,
+    machineSentence: `${mach.sentence} ${shaky.length ? `${shaky.length} of the ${timedF.length} findings that rest on a measured time fall into moments when the machine did not keep pace; they are marked “not reliable on this machine”.` : timedF.length ? `None of the ${timedF.length} findings that rest on a measured time falls into a moment when the machine did not keep pace.` : 'No finding of this run rests on a measured time.'}`,
+    demonstrations: log.demonstrations || [],
+    coverage,
+    reaimed: (log.actions || []).filter((a) => a.reaimed).length,
     audio: (A.plain || []).slice(),
     groundTruth: (log.truth || []).length ? `${(log.truth || []).length} samples from the page's debug hook (logged beside the learner's view, never used to act)` : 'the page has no debug hook: hands-and-panels checks were not possible',
     counts: Object.fromEntries(ORDER.map((s) => [s, count(s)])),
@@ -297,4 +459,4 @@ function findings(log, persona) {
   return { summary, findings: F };
 }
 
-module.exports = { findings, readNeed, readableOf };
+module.exports = { findings, readNeed, readableOf, machine, outcomeOf, paceAround, HOLD_MS };

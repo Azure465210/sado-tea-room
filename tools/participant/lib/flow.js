@@ -1,11 +1,17 @@
 // What the simulated participant does with what it sees: the lesson from the instructor choice to the end card.
 // It finds its way by what the page SAYS (labels, captions, hints), never by element ids, so it works on any build.
 // When the page gives no cue it waits for the persona's patience, writes down that it is stuck, and only then tries controls.
-const { Participant, sleep, isJapanese, esc, round, q, RESTART_RE } = require('./participant.js');
+const { Participant, sleep, isJapanese, esc, round, q, label, RESTART_RE } = require('./participant.js');
 const png = require('./png.js');
 
 const NAV_RE = /^(next|back|previous|repeat|replay|skip|pause|play|close|settings|start again)$/i;
 const FORWARD_RE = /^(next|continue|start|begin|enter\b.*|ok|okay|done|go|got it|back to the tea room|let'?s (go|start|begin))$/i;
+// the way out of a window that offers nothing to go on with: a button whose words say that it goes back or closes
+const WAY_BACK_RE = /^(back\b.*|go back\b.*|return\b.*|close\b.*|done|leave\b.*|exit\b.*)$/i;
+// a button that offers to show the thing itself once more or in another way ("Watch avatar", "Watch video"): a viewing aid
+const DEMO_RE = /^(watch|play|see|view)\b.*\b(avatar|video|demonstration|clip|film|movie|teacher|master|instructor)\b/i;
+// buttons that open, show or switch something and are never the guest's task
+const AID_NAME_RE = /^gestures?\b|key gestures|close-?up|minimi[sz]e|show the|expand|picture|^(watch|play|see|view)\b.*\b(avatar|video|demonstration|clip)\b/i;
 const STOP = new Set('the a an and or of to in on at it its is are be as with your you i my me this that then now so for from by into onto one two three about up down not do'.split(' '));
 const stem = (w) => w.toLowerCase().replace(/(ing|ed|es|s)$/, '');
 const keywords = (s) => new Set((String(s).toLowerCase().match(/[a-zà-ÿ]{3,}/g) || []).filter((w) => !STOP.has(w)).map(stem));
@@ -27,13 +33,15 @@ Object.assign(Participant.prototype, {
     while (!this.finished && !this.timeUp()) {
       const S = await this.look();
       this.trackStep(S);
+      if (!S.front) this.windowNow = null;
+      this.settleStuck(S);
       if (S.front) await this.handleWindow(S, S.front);
       else if (S.stepHeading) await this.handleLesson(S);
       else await this.handleNothing(S);
       await sleep(this.fast ? 100 : 200);
     }
     if (this.timeUp() && !this.finished) {
-      this.note('time-up', { what: `I stopped after ${this.opts.maxMinutes} minutes without reaching the end` });
+      this.note('time-up', { what: `the run was cut short by its own time limit of ${this.opts.maxMinutes} minutes${this.endReached ? ' (after the end card)' : ', before the end card'}` });
       this.log.meta.timeUp = true;
     }
     await this.look({ noShot: true });
@@ -81,9 +89,13 @@ Object.assign(Participant.prototype, {
         c.name &&
         !NAV_RE.test(c.name) &&
         !isQuestion(c) &&
-        !inRegion(c, /settings|close-?up|guide/i) &&
+        !inRegion(c, /settings|close-?up|guide|gestures?|demonstration/i) &&
         !/^settings$/i.test(c.name) &&
-        !/close-?up|minimi[sz]e|show the|expand|picture/i.test(c.name) && // viewing aids, not tasks
+        // a button that says it opens or switches something (a panel, a menu, a window; an on/off state) is not a task
+        !c.opens &&
+        c.pressed == null &&
+        c.expanded == null &&
+        !AID_NAME_RE.test(c.name) && // viewing aids, not tasks
         !(this.navSeen.get(c.name) && this.navSeen.get(c.name).size >= 2)
     );
   },
@@ -108,7 +120,7 @@ Object.assign(Participant.prototype, {
       this.windowNow = id;
       this.idleSince = null;
       const body = win.texts.map((tx) => tx.text).join(' / ');
-      this.note('window', { what: `a window was in front of the lesson, headed ${q(heading)}`, heading, text: body.slice(0, 900), controls: win.controls.map((c) => c.name).filter(Boolean) });
+      this.note('window', { what: `a window was in front of the lesson, headed ${q(heading)}`, heading, text: body.slice(0, 900), controls: win.controls.map((c) => label(c)).filter(Boolean), links: (S.leaving || []).filter((c) => c.root === win.root).map((c) => label(c)), openedBy: win.by ? win.by.label : undefined });
       // a learner reads the heading and skims the rest: at most a quarter of a minute
       this.readUntil = S.t + Math.min(this.readSeconds(body), this.persona.next.policy === 'early' ? 4 : 15);
       await this.shot(`a window headed ${q(heading)}`, { kind: 'window', force: true });
@@ -139,7 +151,7 @@ Object.assign(Participant.prototype, {
       if (!want) {
         if (!w.noInstructor) {
           w.noInstructor = true;
-          this.note('missing', { what: `I looked for ${this.instructor.name} among the choices and did not find that name`, choices: radios.map((c) => c.name) });
+          this.note('missing', { what: `I looked for ${this.instructor.name} among the choices and did not find that name`, choices: radios.map((c) => label(c)) });
         }
       } else if (!want.checked) {
         w.noted = true;
@@ -147,7 +159,7 @@ Object.assign(Participant.prototype, {
         return this.use(want, `I wanted ${this.instructor.name} as my instructor`);
       } else if (!w.noted) {
         w.noted = true;
-        this.note('seen', { what: `${this.instructor.name} was already selected`, choices: radios.map((c) => c.name + (c.checked ? ' (selected)' : '')) });
+        this.note('seen', { what: `${this.instructor.name} was already selected`, choices: radios.map((c) => label(c) + (c.checked ? ' (selected)' : '')) });
       }
     }
     // 2. narration language, where the page offers it
@@ -172,7 +184,7 @@ Object.assign(Participant.prototype, {
       const a = await this.use(hear, 'I wanted to know what the voice sounds like before starting');
       if (a.unreachable) return;
       const began = await this.waitFor((s) => s.speaking, this.fast ? 1.5 : 5);
-      if (!began) this.note('silent', { what: `I pressed ${q(hear.name)} and no speech started within 5 seconds` });
+      if (!began) this.note('silent', { what: `I pressed ${q(label(hear))} and no speech started within 5 seconds` });
       else await this.waitFor((s) => !s.speaking, this.fast ? 1.5 : 30);
       return;
     }
@@ -181,10 +193,20 @@ Object.assign(Participant.prototype, {
     if (forward) {
       if (S.t - (w.forwardAt || -9) < 2.5) return;
       w.forwardAt = S.t;
-      return this.use(forward, `it was the button that goes on (${q(forward.name)})`, { needed: true });
+      return this.use(forward, `it was the button that goes on (${q(label(forward))})`, { needed: true });
+    }
+    // 6. nothing to go on with: a window is left by the button whose words say that it goes back or closes
+    const back = this.wayBack(C);
+    if (back) {
+      if (S.t - (w.backAt || -9) < 2.5) return;
+      w.backAt = S.t;
+      return this.use(back, `${win.by ? `I had opened this window myself (with ${q(win.by.label)})` : 'this window offered nothing to go on with'}, and ${q(label(back))} was its way back`, { needed: !win.by });
     }
     if (this.busy(S, 3)) return;
-    return this.maybeStuck(S, `the window ${q(heading)} showed no button that goes on`);
+    return this.maybeStuck(S, `the window ${q(heading)} showed no button that goes on and none that goes back`);
+  },
+  wayBack(C) {
+    return C.find((c) => c.kind === 'button' && (WAY_BACK_RE.test(c.name) || WAY_BACK_RE.test(c.shown || ''))) || null;
   },
   forwardButton(C) {
     const buttons = C.filter((c) => c.kind === 'button' || c.kind === 'link');
@@ -217,7 +239,7 @@ Object.assign(Participant.prototype, {
         this.stage.doneAt = S.t;
         this.stage.seconds = round(S.t - this.stage.from, 1);
       }
-      this.note('end', { what: 'the end card appeared', text: win.texts.map((tx) => tx.text).join(' / ').slice(0, 900), controls: win.controls.map((c) => c.name) });
+      this.note('end', { what: 'the end card appeared', text: win.texts.map((tx) => tx.text).join(' / ').slice(0, 900), controls: win.controls.map((c) => label(c)) });
       if (this.persona.aids.tabAudit) await this.tabAudit('the end card', win.controls);
     }
     const plan = this.persona.afterEnd;
@@ -280,7 +302,7 @@ Object.assign(Participant.prototype, {
       why = '';
     if (this.mode === 'rewatch' && this.step.n === this.persona.afterEnd.watchStep) {
       if ((stepOver && calm) || (this.fast && caps.length >= 1)) {
-        this.note('rewatched', { what: `I watched step ${this.step.n} to the end with ${this.instructor.name}` });
+        this.note('rewatched', { what: stepOver && calm ? `I watched step ${this.step.n} to the end with ${this.instructor.name}` : `I stopped after the first caption line of step ${this.step.n} with ${this.instructor.name} (quick run: the step was not watched to its end)` });
         this.finished = true;
       }
     } else if (this.fast) {
@@ -339,6 +361,18 @@ Object.assign(Participant.prototype, {
   },
   async nextAid(S, st, s) {
     const a = this.persona.aids;
+    // buttons that offer to show the thing itself once more or in another way ("Watch avatar", "Watch video"): tried at
+    // the end of the step, each once in a step (personas with "once": once in the visit)
+    if (a.demonstration && this.mode === 'main' && s.calm && (s.stepOver || (this.fast && s.capsRead >= 1))) {
+      st.demo = st.demo || [];
+      const offer = S.reach.find((c) => c.kind === 'button' && DEMO_RE.test(c.name) && !st.demo.includes(c.name) && !(a.demonstration === 'once' && this.done['demo:' + c.name]));
+      if (offer) {
+        st.demo.push(offer.name);
+        this.done['demo:' + offer.name] = true;
+        await this.demonstration(S, st, offer);
+        return true;
+      }
+    }
     // the close-up window, when the page shows one: look at it and click its picture once in a step
     if (a.closeupWindow && !st.cuDone && s.calm) {
       const pic = S.reach.filter((c) => inRegion(c, /close-?up/i) && !/minimi[sz]e|hide|close/i.test(c.name)).sort((x, y) => y.rect.width * y.rect.height - x.rect.width * x.rect.height)[0];
@@ -374,6 +408,114 @@ Object.assign(Participant.prototype, {
     else if (due.type === 'tap') await this.tapAround(due.count);
     return true;
   },
+  // the lesson's own progress bar (the widest bar on screen), as a share from 0 to 1
+  lessonBar() {
+    const b = [...this.bars.values()].sort((x, y) => y.rect.width - x.rect.width)[0];
+    return b ? b.value : null;
+  },
+  // press a button that offers a demonstration and write down what it really gives
+  async demonstration(S, st, c) {
+    const name = label(c),
+      pct = (v) => Math.round(v * 100) + ' %',
+      bar0 = this.lessonBar(),
+      caps0 = this.captions.length;
+    const a = await this.use(c, `the page offered ${q(name)} and I wanted to see what it shows`);
+    if (a.gone || a.unreachable) return;
+    const img0 = this.lastImage, // the picture taken just before the press
+      t0 = this.t();
+    const S2 = (await this.waitFor((s) => !!s.front, this.fast ? 1.5 : 3)) || this.S;
+    if (S2.front) return this.demoWindow(S2, st, c, a);
+    // no window: what changed in the lesson itself?
+    await this.idle(this.fast ? 1.2 : 2.5);
+    const shot = await this.shot(`what the screen showed after ${q(name)}`, { kind: 'view', force: true });
+    const img1 = this.lastImage,
+      pic = this.S.picture;
+    let share = null;
+    if (pic && img0 && img1 && img0 !== img1) share = png.changedShare(img0.img, img1.img, { x: pic.rect.x * img1.scale, y: pic.rect.y * img1.scale, width: pic.rect.width * img1.scale, height: pic.rect.height * img1.scale });
+    const cap = this.captions.length > caps0 ? this.captions[this.captions.length - 1] : null,
+      bar1 = this.lessonBar(),
+      after = round(this.t() - t0, 1),
+      parts = [];
+    parts.push(share == null ? 'I could not compare the picture before and after' : share >= 0.25 ? `the picture changed (${pct(share)} of it looked different ${after} s later)` : share >= 0.03 ? `a small part of the picture changed (${pct(share)} of it, ${after} s later)` : `the picture stayed as it was (${pct(share)} of it differed)`);
+    parts.push(cap ? `a caption line appeared: ${q(this.readable(cap))}` : 'no new caption line appeared');
+    if (bar0 != null && bar1 != null) parts.push(bar1 < bar0 - 0.02 ? `the progress bar went back from ${pct(bar0)} to ${pct(bar1)}` : `the progress bar did not go back (${pct(bar0)} before, ${pct(bar1)} after)`);
+    this.note('demonstration', { what: `after ${q(name)}: ${parts.join('; ')}`, control: name, shot: shot ? shot.n : null });
+    (this.log.demonstrations = this.log.demonstrations || []).push({ t: round(t0, 1), step: this.step.n, control: name, kind: 'in the lesson', pictureChanged: share == null ? null : round(share, 2), secondsLater: after, caption: cap ? cap.text : null, barBefore: bar0 == null ? null : round(bar0, 2), barAfter: bar1 == null ? null : round(bar1, 2), effect: a.effect || null, shot: shot ? shot.n : null });
+    // what it shows is watched like the step itself
+    if (cap || (bar0 != null && bar1 != null && bar1 < bar0 - 0.02)) st.captions0 = this.captions.length - (cap ? 1 : 0);
+  },
+  // a window that a demonstration button opened: what does it offer, and how do I get back?
+  async demoWindow(S, st, c, a) {
+    const name = label(c),
+      win = S.front,
+      touch = this.persona.input === 'touch',
+      heading = (win.texts.find((tx) => tx.heading) || win.texts[0] || { text: '' }).text,
+      body = win.texts.map((tx) => tx.text).join(' / '),
+      links = (S.leaving || []).filter((x) => x.root === win.root),
+      media = (S.media || []).filter((m) => m.root === win.root),
+      video = media.find((m) => m.kind === 'video') || null,
+      frame = media.find((m) => m.kind === 'frame') || null,
+      t0 = this.t();
+    // (the main loop would announce this window; it is announced here instead, with what it offers)
+    this.windowNow = (win.region ? win.region.name : '') + '|' + heading;
+    this.windows.set(this.windowNow, { visits: 1 });
+    this.note('window', { what: `a window was in front of the lesson, headed ${q(heading)}`, heading, text: body.slice(0, 900), controls: win.controls.map((x) => label(x)).filter(Boolean), links: links.map((x) => label(x)), openedBy: name });
+    const shot = await this.shot(`the window that ${q(name)} opened`, { kind: 'window', force: true });
+    const rec = { t: round(t0, 1), step: this.step.n, control: name, kind: 'window', heading, text: body.slice(0, 600), video: null, frame: !!frame, links: links.map((x) => ({ name: label(x), why: x.leaves, width: Math.round(x.rect.width), height: Math.round(x.rect.height) })), controls: win.controls.map((x) => label(x)), shot: shot ? shot.n : null };
+    (this.log.demonstrations = this.log.demonstrations || []).push(rec);
+    let offers;
+    if (video) {
+      rec.video = { seconds: video.seconds, failed: !!video.failed, played: null };
+      if (video.failed || !video.source) offers = 'a video that could not be loaded';
+      else {
+        offers = `a video${video.seconds ? ' ' + video.seconds + ' s long' : ' of unknown length'}`;
+        if (this.persona.input !== 'keyboard' && video.paused) {
+          // started the way a learner would: a click or tap in the middle of the video
+          const [x, y] = video.point;
+          await this.act({ verb: touch ? 'tapped' : 'clicked', label: 'the video', why: 'I wanted to watch it', at: [x, y], any: true, expect: false, wait: this.fast ? 1.5 : 3 }, async () => {
+            if (touch) await this.page.touchscreen.tap(x, y);
+            else {
+              await this.moveTo(x, y);
+              await this.page.mouse.down();
+              await this.page.mouse.up();
+            }
+          });
+        }
+        const now = ((this.S.media || []).find((m) => m.key === video.key) || video);
+        rec.video.played = !now.paused || now.at > video.at + 0.2;
+        rec.video.failed = !!now.failed;
+        offers += rec.video.failed ? ', which could not be played' : rec.video.played ? ', which played' : ', which did not start when I pressed it';
+        // watched for a while: at most half a minute of it
+        if (rec.video.played && !this.fast) await this.idle(Math.min(30, Math.max(3, (video.seconds || 10) - now.at)));
+      }
+    } else if (frame) offers = 'a frame that may hold a video (the tool cannot see inside it)';
+    else offers = 'no video';
+    rec.offers = offers;
+    const saysVideo = /\b(video|clip|film|movie)\b/i.test(c.name + ' ' + heading);
+    const back = this.wayBack(win.controls);
+    const linkWords = links.map((x) => `${q(label(x))} (${Math.round(x.rect.width)} × ${Math.round(x.rect.height)} px; ${x.leaves})`).join('; ');
+    const rest = [back ? `the button ${q(label(back))}` : null, links.length ? `${links.length > 1 ? links.length + ' links that leave' : 'a link that leaves'} the lesson: ${linkWords}` : null].filter(Boolean).join(' and ');
+    this.note('demonstration', { what: `the window that ${q(name)} opened offers ${offers}${rest ? `${video || frame ? ', and' : ': only'} ${rest}` : ''}${links.length ? `. I did not follow the link${links.length > 1 ? 's' : ''}` : ''}`, control: name, shot: rec.shot });
+    if (saysVideo && !video && !frame) this.note('no-video', { what: `${q(name)} opened a window headed ${q(heading)} that shows no video${rest ? ': only ' + rest : ''}`, control: name, heading, links: rec.links, back: back ? label(back) : null, shot: rec.shot });
+    if (video && (rec.video.failed || rec.video.played === false)) this.note('video-failed', { what: `the video in the window ${q(heading)} ${rec.video.failed ? 'could not be loaded or played' : 'did not start'}${/unavailable|cannot|error/i.test(body) ? `; the window said ${q(win.texts.map((tx) => tx.text).find((x) => /unavailable|cannot|error/i.test(x)) || '')}` : ''}`, control: name, shot: rec.shot });
+    // read what the window says, then go back with the control whose words say so
+    this.willRead(body);
+    await this.waitFor(() => this.doneReading(), this.fast ? 0.5 : 20);
+    const backNow = this.S.front ? this.wayBack(this.S.front.controls) : null;
+    if (!this.S.front) return;
+    if (!backNow) {
+      this.note('missing', { what: `the window ${q(heading)} has no button whose words say that it goes back or closes` });
+      return; // the main loop takes over (and will record that I am stuck)
+    }
+    rec.back = label(backNow);
+    await this.use(backNow, `I had seen what ${q(name)} offers, and ${q(label(backNow))} was its way back`);
+    rec.closed = !!(await this.waitFor((s) => !s.front, 3));
+    // does the lesson go on by itself afterwards?
+    const caps = this.captions.length;
+    await this.idle(this.fast ? 1 : 4);
+    rec.lessonWentOn = this.captions.length > caps || this.S.speaking || (this.lastBarMove != null && this.S.t - this.lastBarMove < 1.5);
+    this.note('demonstration', { what: `${q(label(backNow))} ${rec.closed ? 'closed the window' : 'did not close the window'}${rec.closed ? (rec.lessonWentOn ? ', and the lesson went on' : ', and the lesson stood still for the next few seconds') : ''}`, control: name });
+  },
   async askQuestion(S, st) {
     const qs = S.reach.filter((c) => c.kind === 'button' && isQuestion(c) && !st.asked.includes(c.name));
     if (!qs.length) {
@@ -384,24 +526,71 @@ Object.assign(Participant.prototype, {
     st.asked.push(c.name);
     const before = this.t();
     const a = await this.use(c, 'I wanted to know more about this step');
-    if (a.unreachable) return;
+    if (a.unreachable || a.gone) return;
     // the answer: the new text that appeared when I asked
     // (new text in the question's own panel, or else the new text nearest to the question)
-    const S2 = this.S,
-      fresh = S2.texts.filter((tx) => !tx.control && !tx.live && tx.since != null && tx.since >= before - 0.1 && tx.text.length > 12),
-      near = (tx) => Math.abs(tx.rect.y - (c.rect.y + c.rect.height)) + Math.abs(tx.rect.x - c.rect.x),
-      own = fresh.filter((tx) => tx.region && c.region && tx.region.key === c.region.key),
-      found = (own.length ? own : fresh.filter((tx) => near(tx) < 260)).sort((x, y) => near(x) - near(y)),
-      // an answer may come in two lines (the instructor's language, then the translation)
-      ans = found.length ? Object.assign({}, found[0], { text: found.map((tx) => tx.text).join(' / '), fontPx: Math.min(...found.map((tx) => tx.fontPx)) }) : null;
-    if (!ans) {
-      this.note('no-answer', { what: `I asked ${q(c.name)} and no answer appeared`, question: c.name });
+    const find = () => {
+      const fresh = this.S.texts.filter((tx) => !tx.control && !tx.live && tx.since != null && tx.since >= before - 0.1 && tx.text.length > 12),
+        near = (tx) => Math.abs(tx.rect.y - (c.rect.y + c.rect.height)) + Math.abs(tx.rect.x - c.rect.x),
+        own = fresh.filter((tx) => tx.region && c.region && tx.region.key === c.region.key);
+      return (own.length ? own : fresh.filter((tx) => near(tx) < 260)).sort((x, y) => near(x) - near(y));
+    };
+    let found = find();
+    if (!found.length) {
+      this.note('no-answer', { what: `I asked ${q(label(c))} and no answer appeared`, question: c.name });
       return;
     }
-    this.note('answer', { question: c.name, text: ans.text, fontPx: ans.fontPx, what: `the answer to ${q(c.name)}: ${q(ans.text)}` });
-    (this.log.answers = this.log.answers || []).push({ t: round(this.t(), 1), step: this.step.n, question: c.name, answer: ans.text });
-    this.willRead(isJapanese(ans.text) && this.persona.reading.caption !== 'ja' ? ans.text.replace(/[\u3040-\u30ff\u4e00-\u9fff]+/g, ' ') : ans.text);
-    await this.shot(`the answer to ${q(c.name)}`, { kind: 'answer', force: true });
+    // an answer may come in two lines (the instructor's language, then the translation)
+    const join = (list) => list.map((tx) => tx.text).join(' / ');
+    let text = join(found);
+    const fontPx = Math.min(...found.map((tx) => tx.fontPx)),
+      cutOff = found.filter((tx) => tx.cut),
+      hidden = cutOff.reduce((n, tx) => n + tx.cut.hiddenLines, 0);
+    await this.shot(`the answer to ${q(label(c))}`, { kind: 'answer', force: true });
+    let cutNote = null;
+    if (hidden) {
+      // only part of the answer is inside its box: that part is read, then the box is scrolled the way this participant can
+      const box = cutOff[0].cut;
+      cutNote = { hiddenLines: hidden, lines: cutOff.reduce((n, tx) => n + tx.cut.lines, 0), boxHeight: box.boxHeight, scrolls: box.scrolls, visible: text };
+      this.note('answer-cut', { what: `${hidden} line${hidden > 1 ? 's' : ''} of this answer ${hidden > 1 ? 'were' : 'was'} hidden below the edge of its box (${box.boxHeight} px high); I could read only ${q(text)}`, question: c.name, hiddenLines: hidden, boxHeight: box.boxHeight });
+      this.willRead(text);
+      await this.waitFor(() => this.doneReading(), 60);
+      const input = this.persona.input;
+      if (!box.scrolls) cutNote.scrolled = 'the box does not scroll: the rest could not be read';
+      else if (input === 'keyboard') cutNote.scrolled = 'not scrolled: with the keyboard alone I found no way to scroll inside this box (it takes no focus of its own)';
+      else {
+        const [x, y] = box.at,
+          dy = Math.min(Math.max(40, box.below + 12), 600);
+        const sc = await this.act({ verb: input === 'touch' ? 'swiped up inside' : 'turned the wheel inside', label: 'the box of the answer', why: 'the rest of the answer was hidden below its edge', at: [x, y], input, wait: 0.9, any: true }, async () => {
+          if (input === 'touch') {
+            await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y + dy / 2 }] });
+            for (let i = 1; i <= 6; i++) {
+              await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy / 2 - (dy * i) / 6 }] });
+              await sleep(30);
+            }
+            await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          } else {
+            await this.moveTo(x, y);
+            await this.page.mouse.wheel(0, dy);
+          }
+          await sleep(350);
+        });
+        const again = this.S.texts.filter((tx) => found.some((f) => f.key === tx.key));
+        const rest = join(again);
+        cutNote.scrolled = sc.changed ? 'scrolled inside the box' : 'tried to scroll inside the box; nothing moved';
+        if (sc.changed && rest && rest !== text) {
+          cutNote.afterScroll = rest;
+          this.note('answer-rest', { what: `after scrolling inside the box I could read: ${q(rest)}`, question: c.name });
+          text = text + ' … ' + rest;
+          this.willRead(rest);
+          await this.shot(`the rest of the answer to ${q(label(c))}, after scrolling`, { kind: 'answer', force: true });
+        }
+      }
+      (this.log.cutAnswers = this.log.cutAnswers || []).push(Object.assign({ t: round(this.t(), 1), step: this.step.n, question: label(c) }, cutNote));
+    }
+    this.note('answer', { question: label(c), text, fontPx, cut: cutNote || undefined, what: `the answer to ${q(label(c))}: ${q(text)}` });
+    (this.log.answers = this.log.answers || []).push({ t: round(this.t(), 1), step: this.step.n, question: label(c), answer: text });
+    if (!hidden) this.willRead(isJapanese(text) && this.persona.reading.caption !== 'ja' ? text.replace(/[\u3040-\u30ff\u4e00-\u9fff]+/g, ' ') : text);
     if (this.persona.voice && !this.fast) {
       await this.waitFor((s) => s.speaking, 2.5);
       await this.waitFor((s) => !s.speaking && this.doneReading(), 60);
@@ -421,7 +610,7 @@ Object.assign(Participant.prototype, {
     const list = this.S.reach.filter((c) => inRegion(c, /settings/i));
     if (!this.done.settingsSeen && list.length) {
       this.done.settingsSeen = true;
-      this.note('settings', { what: 'the settings window offers: ' + list.map((c) => c.name).filter(Boolean).join(', '), controls: list.map((c) => ({ name: c.name, kind: c.kind, group: c.group, pressed: c.pressed, value: c.value })) });
+      this.note('settings', { what: 'the settings window offers: ' + list.map((c) => label(c)).filter(Boolean).join(', '), controls: list.map((c) => ({ name: c.name, kind: c.kind, group: c.group, pressed: c.pressed, value: c.value })) });
     }
     return list.length ? list : null;
   },
@@ -437,6 +626,19 @@ Object.assign(Participant.prototype, {
       this.note('aid-missing', { what: `the settings window has no view called ${q(name)}`, offered: list.map((x) => x.name) });
       return this.closeSettings();
     }
+    // a choice that already looks chosen is left alone: its button is coloured in, as the other chosen ones are, while
+    // most buttons of the window are plain (judged by the look alone; the page gives these buttons no pressed state)
+    const same = (a, b) => a && b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 12 && Math.abs(a[3] - b[3]) < 0.1,
+      buttons = list.filter((x) => x.kind === c.kind && x.bg),
+      plain = buttons.map((x) => ({ bg: x.bg, n: buttons.filter((y) => same(x.bg, y.bg)).length })).sort((a, b) => b.n - a.n)[0],
+      chosen = c.pressed === true || (plain && plain.n >= buttons.length / 2 && plain.n < buttons.length && !same(c.bg, plain.bg));
+    if (chosen && !/guest seat/i.test(name)) {
+      this.note('view-already', { what: `the view ${q(name)} already looked chosen (its button was coloured in, unlike the plain ones beside it), so I did not press it` });
+      st.views.push(name);
+      await this.closeSettings();
+      await this.shot(`the view ${q(name)}, which was already chosen`, { kind: 'view', force: true });
+      return;
+    }
     await this.use(c, /guest seat/i.test(name) ? 'I went back to the seat the lesson started from' : `I wanted to see the hands better (${q(name)})`);
     st.views.push(name);
     await this.closeSettings();
@@ -451,11 +653,17 @@ Object.assign(Participant.prototype, {
       this.note('aid-missing', { what: 'I found no pose pictures in the settings window' });
       return this.closeSettings();
     }
-    this.note('poses', { what: `${poses.length} pose pictures were within reach: ${poses.map((c) => c.name.replace(/\. Jump to this moment\.?$/i, '')).join(' | ')}`.slice(0, 600) });
+    this.note('poses', { what: `${poses.length} pose pictures were within reach: ${poses.map((c) => label(c)).join(' | ')}`.slice(0, 600) });
     const pick = [...new Set([0, Math.floor(poses.length / 2), poses.length - 1])].slice(0, this.fast ? 1 : 3);
     for (const i of pick) {
       const c = this.S.reach.find((x) => x.name === poses[i].name) || poses[i];
-      await this.use(c, 'I wanted to see this moment again');
+      const r = await this.use(c, 'I wanted to see this moment again');
+      if (r && r.moved) {
+        // the row of pictures had moved on with the lesson: one that is in view now, once
+        const S2 = await this.look(),
+          now = S2.reach.find((x) => /^pose \d+/i.test(x.name) && x.hit === 'ok');
+        if (now) await this.use(now, 'the row of pose pictures had moved, so I took one that was in view');
+      }
       await this.idle(this.fast ? 0.6 : 4);
     }
     await this.closeSettings();
@@ -559,8 +767,9 @@ Object.assign(Participant.prototype, {
       this.stage.seconds = round(cap.from - this.stage.from, 1);
     }
     const n = this.log.stages.length + 1;
-    this.stage = { n, step: this.step.n, instruction: cap.text, readable: this.readable(cap), captionN: cap.n, from: cap.from, firstActionAt: null, doneAt: null, actions: 0, wrong: 0, how: [], buttons: [] };
+    this.stage = { n, step: this.step.n, instruction: cap.text, readable: this.readable(cap), captionN: cap.n, from: cap.from, firstActionAt: null, doneAt: null, actions: 0, wrong: 0, how: [], buttons: [], pressed: {} };
     this.log.stages.push(this.stage);
+    this.settleStuck(S, true);
     this.stuck = null;
     this.idleSince = null;
     this.note('stage', { n, what: `a new task for me: ${q(cap.text)}` });
@@ -585,25 +794,29 @@ Object.assign(Participant.prototype, {
         this.note('wording', { what: `the instruction speaks of a pointer or of keys, and I have only a touch screen: ${q(bad.text)}`, text: bad.text });
       }
     }
-    if (btns.length) {
-      const b = this.pickStageButton(btns, st, S, cues);
+    // What the page asks for decides, not which buttons happen to be on screen.
+    // 1. the hint or the caption names keys or rubbing: that is the task
+    if ((cues.keys || cues.scrub) && !st.blocked) return this.whisk(S, cues, st);
+    // 2. a button is pressed only when its words fit the instruction (never because it is the only one left)
+    const pick = this.pickStageButton(btns, st, S, cues);
+    if (pick) {
+      const b = pick.c;
       if (b.key === st.lastKey && b.name === st.lastName && S.t - st.lastAt < 1.5) return;
-      const hint = cues.useButton ? ` and the hint said ${q(cues.useButton)}` : '';
-      const named = cues.named.find((x) => x.control.key === b.key);
-      const why = named ? `the caption said ${q(named.text)}` : `the caption said ${q(st.readable)}${hint}; this button fitted`;
       if (st.firstActionAt == null) st.firstActionAt = S.t;
-      const a = await this.use(b, why, { needed: true });
+      const a = await this.use(b, pick.why, { needed: true });
+      if (a.gone) return; // it had moved or gone before I could press it: nothing was pressed
       st.actions++;
-      st.buttons.push(b.name);
+      st.buttons.push(label(b));
       if (!st.how.includes('button')) st.how.push('button');
       st.lastKey = b.key;
       st.lastName = b.name;
       st.lastAt = this.t();
+      st.pressed[b.key + '|' + b.name] = (st.pressed[b.key + '|' + b.name] || 0) + 1;
+      this.taskButton = { key: b.key, name: b.name };
       if (a.dead || a.unreachable) st.wrong++;
       this.idleSince = null;
       return;
     }
-    if (cues.keys || cues.scrub) return this.whisk(S, cues, st);
     // a button I pressed is greyed out: the page is busy with it
     const pressed = S.controls.find((c) => c.key === st.lastKey);
     if (pressed && pressed.disabled && S.t - st.lastAt < Math.max(20, this.patience())) return;
@@ -613,37 +826,75 @@ Object.assign(Participant.prototype, {
     }
     this.idleSince = this.idleSince == null ? S.t : this.idleSince;
     const miss = cues.missing[0];
-    return this.maybeStuck(S, miss ? `the page said ${q(miss.text)}, but the button ${q(miss.name)} was ${miss.covered ? 'behind something else' : 'nowhere to be seen'}` : 'it was my turn and nothing told me what to do');
+    const reason = st.blocked
+      ? st.blocked
+      : miss
+      ? `the page said ${q(miss.text)}, but the button ${q(miss.name)} was ${miss.covered ? 'behind something else' : 'nowhere to be seen'}`
+      : st.droppedButton
+      ? `I had pressed ${q(st.droppedButton)} twice and the task did not move on, and nothing else on screen fitted the instruction`
+      : btns.length
+      ? `it was my turn, and no button on screen fitted the instruction ${q(st.readable)} (I could see ${btns.map((c) => q(label(c))).join(', ')})`
+      : 'it was my turn and nothing told me what to do';
+    return this.maybeStuck(S, reason, !!st.blocked);
   },
+  // Which button, if any, does the instruction ask for? One that an instruction names ("press Drink"), one whose words
+  // share a word with the instruction, the button of the task before when it now carries new words (the page leads the
+  // guest through a row of steps on one button), or, where the hint says "use the button", the one button dressed as the
+  // main one. A button that fits none of these is not pressed.
   pickStageButton(btns, st, S, cues) {
-    const words = keywords(st.instruction + ' ' + (st.readable || ''));
-    const score = (c) => {
-      let s = 0;
-      if (cues.named.some((n) => n.control.key === c.key)) s += 6;
-      if (c.key === st.lastKey || (this.lastStageKey && c.key === this.lastStageKey)) s += 3;
-      for (const w of keywords(c.name)) if (words.has(w)) s += 2;
-      if (c.filled) s += 1;
-      if (RESTART_RE.test(c.name)) s -= 4;
-      return s;
-    };
-    const ranked = btns.map((c) => ({ c, s: score(c) })).sort((a, b) => b.s - a.s || b.c.prominence - a.c.prominence);
     // more than one button dressed as the main one: write it down once
     const filled = S.usable.filter((c) => c.kind === 'button' && c.filled && !isQuestion(c));
     if (filled.length >= 2 && !this.done.twoMain) {
       this.done.twoMain = true;
-      this.note('two-main-buttons', { what: `two buttons looked like the main one at the same time: ${filled.map((c) => q(c.name)).join(' and ')}`, names: filled.map((c) => c.name) });
+      this.note('two-main-buttons', { what: `two buttons looked like the main one at the same time: ${filled.map((c) => q(label(c))).join(' and ')}`, names: filled.map((c) => label(c)) });
     }
-    this.lastStageKey = ranked[0].c.key;
-    return ranked[0].c;
+    const cap = this.captions.find((c) => c.n === st.captionN) || {},
+      words = keywords([st.instruction, st.readable, cap.companion].filter(Boolean).join(' ')),
+      main = btns.filter((c) => c.filled && !RESTART_RE.test(c.name)),
+      // has anything of the task changed since my last press (a hint, a label, the caption)?
+      progress = st.lastAt != null && this.changes.some((e) => e.t > st.lastAt + 0.05);
+    const fit = (c) => {
+      const named = cues.named.find((n) => n.control.key === c.key);
+      if (named) return { s: 6, why: `the screen said ${q(named.text)}` };
+      if (RESTART_RE.test(c.name)) return null; // starting again is never the task unless the page names it
+      const shared = [...keywords(c.name)].filter((w) => words.has(w));
+      const same = this.taskButton && c.key === this.taskButton.key && c.name !== this.taskButton.name;
+      if (shared.length) return { s: 2 * shared.length + (same ? 3 : 0), why: `the caption said ${q(st.readable)}, and the words on this button fitted it` };
+      if (same) return { s: 3, why: `the caption said ${q(st.readable)}, and the button I had pressed for the task before now read ${q(label(c))}` };
+      if (cues.useButton && main.length === 1 && main[0].key === c.key) return { s: 1, why: `the caption said ${q(st.readable)} and the hint said ${q(cues.useButton)}; this was the one button dressed as the main one` };
+      return null;
+    };
+    const ranked = [];
+    for (const c of btns) {
+      const f = fit(c);
+      if (!f) continue;
+      // two presses that did not move the task on: this button is not pressed a third time
+      if ((st.pressed[c.key + '|' + c.name] || 0) >= 2 && !progress) {
+        if (st.droppedButton !== label(c)) {
+          st.droppedButton = label(c);
+          this.note('retry', { what: `I had pressed ${q(label(c))} twice and the task did not move on, so I stopped pressing it` });
+        }
+        continue;
+      }
+      if (progress) st.pressed[c.key + '|' + c.name] = Math.min(st.pressed[c.key + '|' + c.name] || 0, 1);
+      ranked.push(Object.assign({ c }, f));
+    }
+    ranked.sort((a, b) => b.s - a.s || b.c.prominence - a.c.prominence);
+    return ranked[0] || null;
   },
   // whisking: by finger, pointer or arrow keys, whichever this participant has and the page names
   async whisk(S, cues, st) {
-    const p = this.persona;
+    const p = this.persona,
+      can = () => ({ keys: !!cues.keys && p.input !== 'touch', pointer: !!cues.scrub && p.input === 'mouse', touch: !!cues.scrub && p.input === 'touch' }),
+      rubbed = p.input === 'touch' ? 'rubbed' : 'moved the pointer';
     if (!st.method) {
-      const can = { keys: !!cues.keys && p.input !== 'touch', pointer: !!cues.scrub && p.input === 'mouse', touch: !!cues.scrub && p.input === 'touch' };
-      st.method = can[p.whisk] ? p.whisk : Object.keys(can).find((k) => can[k]) || null;
+      const c = can();
+      st.method = c[p.whisk] ? p.whisk : Object.keys(c).find((k) => c[k]) || null;
       st.tried = [];
-      if (!st.method) return this.maybeStuck(S, `the page names a way to do this that I do not have (${q(cues.scrub || cues.keys)})`);
+      if (!st.method) {
+        st.blocked = `the page names a way to do this that I do not have (${q(cues.scrub || cues.keys)})`;
+        return;
+      }
       st.grown = 0;
     }
     if (st.firstActionAt == null) st.firstActionAt = S.t;
@@ -656,22 +907,24 @@ Object.assign(Participant.prototype, {
           await sleep(130);
         }
       };
-      if (!st.bursts) await this.act({ verb: 'pressed the left and right arrow keys in turn', label: '', why: `the hint said ${q(cues.keys)}`, input: 'keyboard', shotReason: 'just before I started whisking with the arrow keys', wait: 0.4 }, press);
+      if (!st.bursts) await this.act({ verb: 'pressed the left and right arrow keys in turn', label: '', why: `the hint said ${q(cues.keys)}`, input: 'keyboard', shotReason: 'just before I started whisking with the arrow keys', wait: 0.4, any: true, expect: false }, press);
       else await press();
       st.strokes = (st.strokes || 0) + 8;
     } else {
       if (!st.target) {
-        st.target = await this.findBowl(S, st);
-        st.amp = Math.max(18, Math.min(60, Math.round((st.target.width || 80) * 0.45)));
+        st.places = await this.findBowl(S, st);
+        st.target = st.places.shift();
+        st.placeBursts = 0;
+        st.placeAt = this.t();
       }
-      const { x, y } = st.target,
+      const { x, y, amp } = st.target,
         how = st.method,
-        go = () => this.scrub(x, y, st.amp, 8, strokeMs, how);
-      if (!st.bursts || st.retarget) {
-        st.retarget = false;
-        await this.act({ verb: how === 'touch' ? 'rubbed my finger from side to side over' : 'moved the pointer quickly from side to side over', label: 'the bowl', why: `the caption said ${q(st.readable)}`, at: [Math.round(x), Math.round(y)], path: [{ x: x - st.amp, y }, { x: x + st.amp, y }], input: how, shotReason: `where I ${how === 'touch' ? 'rubbed' : 'moved the pointer'}: ${st.target.how}`, wait: 0.4 }, go);
-      } else await go();
+        go = () => this.scrub(x, y, amp, 8, strokeMs, how);
+      if (!st.placeBursts) await this.act({ verb: how === 'touch' ? 'rubbed my finger from side to side over' : 'moved the pointer quickly from side to side over', label: st.target.label, why: `the caption said ${q(st.readable)}`, at: [Math.round(x), Math.round(y)], path: [{ x: x - amp, y }, { x: x + amp, y }], input: how, shotReason: `where I ${rubbed}: ${st.target.how}`, wait: 0.4, any: true, expect: false }, go); // (whether a stroke did something is judged by the foam bar, below)
+      else await go();
+      st.placeBursts++;
       st.strokes = (st.strokes || 0) + 8;
+      if (!st.target.asked) st.strokesOffTheBowl = (st.strokesOffTheBowl || 0) + 8;
     }
     if (!st.bursts) st.attemptAt = st.attemptAt || S.t; // this way of doing it was first tried now
     st.bursts = (st.bursts || 0) + 1;
@@ -681,71 +934,142 @@ Object.assign(Participant.prototype, {
     let grew = 0;
     for (const [k, b] of this.bars) if (bars0.has(k)) grew = Math.max(grew, b.value - bars0.get(k));
     st.grown += Math.max(0, grew);
-    if (grew > 0.01) st.lastGrowAt = S2.t;
-    const meter = Math.max(0, ...[...this.bars.values()].filter((b) => S2.t - b.at < 6).map((b) => b.value));
-    st.meter = round(meter, 2);
-    // no progress with this way of doing it: try the bowl a little differently, then the other way the page names
-    const since = S2.t - Math.max(st.attemptAt, st.lastGrowAt || 0);
-    if (st.bursts >= 2 && since > Math.min(6, this.patience() / 2) && st.method !== 'keys' && !st.moved) {
-      st.moved = true;
-      st.wrong++;
-      st.retarget = true;
-      st.target = Object.assign({}, st.target, { y: st.target.y - 14, how: 'the same place, a little higher (nothing had happened)' });
-      this.note('retry', { what: 'the foam bar did not grow, so I moved a little higher over the bowl' });
-    } else if (st.bursts >= 3 && since > this.patience()) {
-      st.wrong++;
-      st.tried.push(st.method);
-      const can = { keys: !!cues.keys && p.input !== 'touch', pointer: !!cues.scrub && p.input === 'mouse', touch: !!cues.scrub && p.input === 'touch' };
-      const other = Object.keys(can).find((k) => can[k] && !st.tried.includes(k));
-      this.note('retry', { what: `after ${Math.round(since)} seconds of ${st.method === 'keys' ? 'pressing the keys' : 'moving over the bowl'} the foam bar had not grown` + (other ? `; I tried the other way the page names (${other})` : '') });
-      await this.shot('whisking did not work', { kind: 'stuck', force: true });
-      if (other) {
-        st.method = other;
-        st.attemptAt = 0;
-        st.lastGrowAt = S2.t;
-        st.bursts = 0;
-        st.target = null;
-        st.moved = false;
-      } else {
-        this.idleSince = st.attemptAt; // the time spent trying counts as time without a way forward
-        return this.maybeStuck(S2, 'I whisked the way the page said and the foam bar did not grow', true);
+    if (grew > 0.01) {
+      st.lastGrowAt = S2.t;
+      if (st.target && !st.target.asked && !st.workedOff) {
+        st.workedOff = st.target.label;
+        this.note('retry', { what: `the foam bar grew when I ${rubbed} over ${st.target.label} (${st.target.how})` });
       }
     }
+    const meter = Math.max(0, ...[...this.bars.values()].filter((b) => S2.t - b.at < 6).map((b) => b.value));
+    st.meter = round(meter, 2);
+    // no progress: the next place (the free part of the bowl, then just above it, then elsewhere on the picture), then
+    // the other way the page names; when all of that is used up the task is blocked
+    const slow = Math.min(6, this.patience() / 2);
+    if (st.method !== 'keys') {
+      const since = S2.t - Math.max(st.placeAt, st.lastGrowAt || 0);
+      if (st.placeBursts < 2 || since <= slow) return;
+      // only strokes on the place the instruction pointed to count as an attempt that failed
+      if (st.target.asked) st.wrong++;
+      const next = st.places.shift();
+      if (next) {
+        this.note('retry', { what: `the foam bar did not grow where I ${rubbed} (${st.target.label}: ${st.target.how}), so I tried ${next.label} (${next.how})` });
+        st.target = next;
+        st.placeBursts = 0;
+        st.placeAt = S2.t;
+        return;
+      }
+    } else {
+      const since = S2.t - Math.max(st.attemptAt, st.lastGrowAt || 0);
+      if (st.bursts < 3 || since <= this.patience()) return;
+      st.wrong++;
+    }
+    st.tried.push(st.method);
+    const c = can(),
+      other = Object.keys(c).find((k) => c[k] && !st.tried.includes(k));
+    this.note('retry', { what: `${st.method === 'keys' ? 'pressing the keys' : 'moving over the bowl, above it and elsewhere on the picture'} did not make the foam bar grow` + (other ? `; I tried the other way the page names (${other})` : '') });
+    await this.shot('whisking did not work', { kind: 'stuck', force: true });
+    if (other) {
+      st.method = other;
+      st.attemptAt = S2.t;
+      st.lastGrowAt = S2.t;
+      st.bursts = 0;
+      st.target = null;
+      return;
+    }
+    // every way the page names is used up: the task is blocked (no unrelated control is pressed to get out of it)
+    st.blocked = 'I whisked every way the page names (on the bowl, just above it and elsewhere on the picture) and the foam bar did not grow';
+    this.note('task-blocked', { what: `I could not do the task ${q(st.readable)}: ${st.blocked}`, stage: st.n, strokes: st.strokes });
+    this.idleSince = st.attemptAt; // the time spent trying counts as time without a way forward
   },
-  // where is the bowl on screen? A learner sees the green tea in it: the largest patch of light green in the free picture
+  // Where is the bowl on screen? A learner sees the green tea in it: the largest patch of light green in the free picture.
+  // Returns the places to try, in order: the part of that patch that nothing lies on, then the nearest free place just
+  // above it, then a free place elsewhere on the picture. (What a press at a point reaches is read from the page layout;
+  // a learner finds it out by trying.)
   async findBowl(S) {
     await this.shot('looking for the bowl of tea', { kind: 'look', force: true });
+    // the layout of the picture as it is now: a close-up card may have come up or moved since the last look
+    let fresh = null;
+    try {
+      fresh = await this.page.evaluate(() => window.__vp.picture());
+    } catch (e) {}
     const im = this.lastImage,
-      pic = S.picture;
-    let found = null;
+      pic = fresh || S.picture,
+      touch = this.persona.input === 'touch',
+      green = (r, g, b) => g > 150 && g > r * 1.1 && g > b * 1.4 && r > 100,
+      amp = (w) => Math.max(18, Math.min(60, Math.round(w * 0.45))),
+      usable = (a) => !a || (a.seesPicture && a.reachesPicture),
+      ask = async (pts) => {
+        try {
+          return await this.page.evaluate((list) => window.__vp.atMany(list), pts);
+        } catch (e) {
+          return pts.map(() => null);
+        }
+      };
+    const places = [];
+    let patch = null;
     if (im && pic && pic.free.length) {
       const xs = pic.free.map((f) => f[0]),
         ys = pic.free.map((f) => f[1]),
         region = { x: Math.min(...xs) * im.scale, y: Math.min(...ys) * im.scale, width: (Math.max(...xs) - Math.min(...xs)) * im.scale, height: (Math.max(...ys) - Math.min(...ys)) * im.scale };
-      const green = (r, g, b) => g > 150 && g > r * 1.1 && g > b * 1.4 && r > 100;
-      const hit = png.findColour(im.img, green, region, 2);
-      if (hit) {
-        const x = hit.x / im.scale,
-          y = hit.y / im.scale;
-        // only where nothing covers the picture
-        if (pic.free.some((f) => Math.hypot(f[0] - x, f[1] - y) < Math.max(pic.rect.width / 14, 50))) found = { x, y, width: hit.width / im.scale, how: 'the patch of light green tea I could see in the picture' };
-      }
+      // only where nothing is drawn over the picture: a small close-up window may show a bowl of tea too, and that is not
+      // the bowl in the room (the picture is looked at in the cells that the page's layout leaves free)
+      const nx = pic.nx || 16,
+        ny = pic.ny || 12,
+        cell = (x, y) => Math.floor(((x - pic.rect.x) / pic.rect.width) * nx) + ',' + Math.floor(((y - pic.rect.y) / pic.rect.height) * ny),
+        freeCells = new Set(pic.free.map((f) => cell(f[0], f[1]))),
+        hit = png.findColour(im.img, green, region, 2, (x, y) => freeCells.has(cell(x / im.scale, y / im.scale)));
+      if (hit) patch = { x: hit.x / im.scale, y: hit.y / im.scale, left: hit.left / im.scale, top: hit.top / im.scale, width: hit.width / im.scale, height: hit.height / im.scale };
     }
-    if (!found) {
-      const mid = pic && pic.free.length ? pic.free[Math.floor(pic.free.length / 2)] : [S.vw / 2, S.vh / 2];
-      found = { x: mid[0], y: mid[1], width: 80, how: 'the middle of the free picture (I could not make out the tea by its colour)' };
-    }
-    // would a click or a touch there reach the picture? (A learner cannot know; the participant tries there all the same.)
-    try {
-      const at = await this.page.evaluate(([x, y]) => window.__vp.at(x, y), [found.x, found.y]);
-      if (at.seesPicture && !at.reachesPicture) {
-        found.blockedBy = at.reachesText ? `the box of the words ${q(at.reachesText)}` : at.reaches;
-        this.note('blocked-spot', { what: `the bowl in the picture lies under something invisible that takes my ${this.persona.input === 'touch' ? 'touches' : 'pointer'}: ${found.blockedBy}`, at: [Math.round(found.x), Math.round(found.y)], by: found.blockedBy });
+    if (patch) {
+      // points all over the patch, kept where the picture really shows tea; and what a press at each of them reaches
+      const pts = [];
+      for (let j = 0; j < 6; j++)
+        for (let i = 0; i < 9; i++) {
+          const px = patch.left + ((i + 0.5) / 9) * patch.width,
+            py = patch.top + ((j + 0.5) / 6) * patch.height,
+            o = (Math.min(im.img.height - 1, Math.round(py * im.scale)) * im.img.width + Math.min(im.img.width - 1, Math.round(px * im.scale))) * 4,
+            d = im.img.data;
+          if (green(d[o], d[o + 1], d[o + 2])) pts.push([Math.round(px), Math.round(py)]);
+        }
+      if (!pts.length) pts.push([Math.round(patch.x), Math.round(patch.y)]);
+      const at = await ask(pts),
+        free = pts.filter((_, i) => usable(at[i])),
+        lost = at.filter((a) => a && !usable(a)),
+        share = 1 - free.length / pts.length;
+      if (lost.length) {
+        const a0 = lost[0],
+          by = a0.seesPicture ? (a0.reachesText ? `the box of the words ${q(a0.reachesText)}` : a0.reaches) : a0.sees;
+        this.note('blocked-spot', { what: `${by} lies on ${Math.round(share * 100)} % of the bowl in the picture and takes my ${touch ? 'touches' : 'pointer'} there${free.length ? '; the rest of the bowl is free' : ''}`, at: [Math.round(patch.x), Math.round(patch.y)], by, share: round(share, 2), freePart: free.length > 0, invisible: !!a0.seesPicture });
       }
-    } catch (e) {}
-    const truth = S.truth && S.truth.points && S.truth.points.bowl;
-    this.note('located', { what: `I took the bowl to be at ${Math.round(found.x)}, ${Math.round(found.y)}: ${found.how}`, at: [Math.round(found.x), Math.round(found.y)], truthBowl: truth && truth.onScreen ? [truth.x, truth.y, truth.covered || null] : null });
-    return found;
+      if (free.length) {
+        const cx = free.reduce((s, f) => s + f[0], 0) / free.length,
+          cy = free.reduce((s, f) => s + f[1], 0) / free.length,
+          t = free.slice().sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy))[0],
+          row = free.filter((f) => Math.abs(f[1] - t[1]) < 2).map((f) => f[0]),
+          w = Math.max(...row) - Math.min(...row) + patch.width / 9;
+        places.push({ x: t[0], y: t[1], amp: amp(w), asked: true, label: 'the bowl', how: share > 0.02 ? `the part of the light green tea in the picture that nothing lay on (${Math.round((1 - share) * 100)} % of it)` : 'the patch of light green tea I could see in the picture' });
+      } else places.push({ x: patch.x, y: patch.y, amp: amp(patch.width), asked: true, label: 'the bowl', how: 'the light green tea in the picture, although something lay on all of it' });
+      const up = [];
+      for (let d = 8; d <= 164; d += 12) up.push([Math.round(patch.x), Math.round(patch.top - d)]);
+      const atUp = await ask(up),
+        i = atUp.findIndex((a) => a && a.seesPicture && a.reachesPicture);
+      if (i >= 0 && !(free.length && Math.abs(up[i][1] - places[0].y) < 20)) places.push({ x: up[i][0], y: up[i][1], amp: amp(patch.width), asked: false, label: 'the picture just above the bowl', how: `${Math.round(patch.top - up[i][1])} px above the tea` });
+    }
+    // elsewhere: a place of the picture that nothing covers and that a press really reaches, nearest to the bowl
+    const blocked = new Set((pic ? pic.blocked : []).map((b) => b.join())),
+      open = (pic ? pic.free : []).filter((f) => !blocked.has(f.join())),
+      ref = patch ? [patch.x, patch.y] : [S.vw / 2, S.vh / 2];
+    if (!patch) {
+      const mid = open.length ? open[Math.floor(open.length / 2)] : pic && pic.free.length ? pic.free[Math.floor(pic.free.length / 2)] : [S.vw / 2, S.vh / 2];
+      places.push({ x: mid[0], y: mid[1], amp: 36, asked: false, label: 'the middle of the picture', how: 'the middle of the free picture (I could not make out the tea by its colour)' });
+    }
+    const far = open.filter((f) => !places.some((pl) => Math.hypot(pl.x - f[0], pl.y - f[1]) < 70)).sort((a, b) => Math.hypot(a[0] - ref[0], a[1] - ref[1]) - Math.hypot(b[0] - ref[0], b[1] - ref[1]))[0];
+    if (far) places.push({ x: far[0], y: far[1], amp: 36, asked: false, label: 'another free place in the picture', how: 'the free place nearest to the bowl' });
+    const first = places[0],
+      truth = S.truth && S.truth.points && S.truth.points.bowl;
+    this.note('located', { what: `I took the bowl to be at ${Math.round(first.x)}, ${Math.round(first.y)}: ${first.how}`, at: [Math.round(first.x), Math.round(first.y)], places: places.map((pl) => ({ at: [Math.round(pl.x), Math.round(pl.y)], label: pl.label })), truthBowl: truth && truth.onScreen ? [truth.x, truth.y, truth.covered || null] : null });
+    return places;
   },
 
   // ---- after the end card: change the instructor and watch one step again
@@ -789,12 +1113,25 @@ Object.assign(Participant.prototype, {
   },
 
   // ------------------------------------------------------------------ stuck: wait, write it down, then try things
+  // a stuck moment is over as soon as the lesson has moved on: another step, another task, a window that came or went
+  settleStuck(S, force) {
+    const k = this.stuck;
+    if (!k || !k.markers) return false;
+    const moved = force || this.step.n !== k.markers.step || this.step.title !== k.markers.title || (this.stage ? this.stage.n : null) !== k.markers.stage || this.windowNow !== k.markers.window;
+    if (!moved) return false;
+    k.resolved = round(S.t, 1);
+    k.seconds = round(S.t - k.from, 1);
+    this.note('unstuck', { what: `I got going again after trying ${k.tried.length ? k.tried.map(q).join(', ') : 'nothing'}`, tried: k.tried });
+    this.stuck = null;
+    this.idleSince = null;
+    return true;
+  },
   async maybeStuck(S, reason, now) {
     if (this.idleSince == null) this.idleSince = S.t;
     const waited = S.t - this.idleSince;
     if (!now && waited < this.patience()) return;
     if (!this.stuck) {
-      this.stuck = { from: round(this.idleSince, 1), noticed: round(S.t, 1), step: this.step.n, stage: this.stage ? this.stage.n : null, reason, tried: [], dead: 0, resolved: null };
+      this.stuck = { from: round(this.idleSince, 1), noticed: round(S.t, 1), step: this.step.n, stage: this.stage ? this.stage.n : null, reason, tried: [], triedNames: [], dead: 0, resolved: null };
       (this.log.stuck = this.log.stuck || []).push(this.stuck);
       const shot = await this.shot('I was stuck here', { kind: 'stuck', force: true });
       this.stuck.shot = shot ? shot.n : null;
@@ -803,34 +1140,30 @@ Object.assign(Participant.prototype, {
     }
     const k = this.stuck;
     // did the lesson move on since: another step, another task, another window? (a step that merely plays again does not count)
-    const moved = this.step.n !== k.markers.step || this.step.title !== k.markers.title || (this.stage ? this.stage.n : null) !== k.markers.stage || this.windowNow !== k.markers.window;
-    if (moved) {
-      k.resolved = round(S.t, 1);
-      k.seconds = round(S.t - k.from, 1);
-      this.note('unstuck', { what: `I got going again after trying ${k.tried.length ? k.tried.map(q).join(', ') : 'nothing'}`, tried: k.tried });
-      this.stuck = null;
-      this.idleSince = null;
-      return;
-    }
-    const giveUp = this.persona.patience.giveUp;
-    // giving up: six controls tried, or stuck for the fifth time, or (impatient personas) too long since getting stuck
-    if (k.tried.length >= 6 || (this.log.stuck || []).length > 4 || (giveUp && S.t - k.noticed > (this.fast ? Math.min(giveUp, 20) : giveUp)) || (this.fast && S.t - k.noticed > 30)) {
+    if (this.settleStuck(S)) return;
+    const giveUp = this.persona.patience.giveUp,
+      blocked = !!(this.stage && this.stage.blocked);
+    // giving up: the task is blocked, or six controls tried, or stuck for the fifth time, or (impatient personas) too
+    // long since getting stuck
+    if (blocked || k.tried.length >= 6 || (this.log.stuck || []).length > 4 || (giveUp && S.t - k.noticed > (this.fast ? Math.min(giveUp, 20) : giveUp)) || (this.fast && S.t - k.noticed > 30)) {
       k.gaveUp = true;
-      this.log.meta.gaveUp = { t: round(S.t, 1), step: this.step.n, reason };
-      this.note('gave-up', { what: `I gave up: ${reason}; I had tried ${k.tried.length ? k.tried.map(q).join(', ') : 'nothing'}` });
+      this.log.meta.gaveUp = { t: round(S.t, 1), step: this.step.n, reason, blocked: blocked || undefined };
+      this.note('gave-up', { what: `I gave up: ${reason}; I had tried ${k.tried.length ? k.tried.map(q).join(', ') : blocked ? 'every way the page names' : 'nothing'}` });
       this.finished = true;
       return;
     }
-    // try the most prominent control not tried yet
+    // try the most noticeable control not tried yet (never a link that leaves the lesson: those are not within reach;
+    // and in a task of “Your turn” not the questions, which have nothing to do with the task)
     const pool = S.reach
-      .filter((c) => c.name && !k.tried.includes(c.name) && c.kind !== 'select' && c.kind !== 'slider' && !/^close/i.test(c.name))
+      .filter((c) => c.name && !k.triedNames.includes(c.name) && c.kind !== 'select' && c.kind !== 'slider' && !/^close/i.test(c.name) && !(this.stage && this.stage.doneAt == null && isQuestion(c)))
       .sort((a, b) => (RESTART_RE.test(a.name) ? 1 : 0) - (RESTART_RE.test(b.name) ? 1 : 0) || (b.filled ? 1 : 0) - (a.filled ? 1 : 0) || b.prominence - a.prominence);
     const c = pool[0];
     if (!c) {
       k.tried.push('(no control left to try)');
       return;
     }
-    k.tried.push(c.name);
+    k.tried.push(label(c));
+    k.triedNames.push(c.name);
     const a = await this.use(c, `I was stuck (${reason}), so I tried the most noticeable control I had not tried yet`);
     if (a.dead) k.dead++;
     if (this.stage) this.stage.wrong++;
