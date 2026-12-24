@@ -45,7 +45,10 @@ function frame() {
 // one tick of everything except drawing
 function advance(dt) {
   const s = STEPS[step];
-  if (playing && !paused) {
+  if (closeupReplayActive()) {
+    // a slow replay (57-closeup-replay) runs its own clock: no lines are shown or said, and the voice does not hold time
+    if (!paused) closeupReplayAdvance(dt);
+  } else if (playing && !paused) {
     const d = s.dur;
     // Do not let a scheduled cue cancel a line still being synthesised or spoken.
     // Hold the lesson at the next cue (or its end) until the whole speech job ends.
@@ -160,8 +163,11 @@ window.__sado = {
       warmNext();
     }
   },
+  // the lesson's clock and caption (tests)
+  now: () => ({ step, t, lineIdx, playing, paused, finished, motion, masterView, line: displayedLine, caption: ui.line.textContent }),
   // freeze the scene at an exact moment (for screenshots and checks)
   hold: (i, time) => {
+    closeupReplayEnd();
     if (step !== i) loadStep(i);
     t = time;
     paused = true;
@@ -175,6 +181,7 @@ window.__sado = {
   },
   // compute the scene at an exact moment without waiting for a frame, and return the skeleton numbers
   sample: (i, time, dt) => {
+    closeupReplayEnd();
     if (step !== i) loadStep(i);
     t = time;
     paused = true;
@@ -184,7 +191,7 @@ window.__sado = {
     return window.__sado.body();
   },
   cam,
-  closeup: CU_API, // the gesture close-ups: state(), stats(), gestures(step), setTier(tier), setOn(on), still(step, id)
+  closeup: CU_API, // the gesture close-ups: state(), stats(), gestures(step), play(id), stop(), setTier(tier), setOn(on), still(step, id)
   dbg: () => ({ phase, busy, tw: tweens.length, sw: O.sweets[0].position.toArray(), ka: O.kaishi.position.toArray() }),
   rig: RIG,
   O,

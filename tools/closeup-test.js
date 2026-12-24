@@ -1,7 +1,16 @@
 // Checks of the gesture close-ups' data, without a browser:   node tools/closeup-test.js
+// In the page (framing, layout, replay, guest part …, see tools/closeup-browser.js):
+//   node tools/closeup-test.js --browser dist/sado-tea-room.html
 // It loads the real choreography (only the renderer and texture painting are stubbed, as in tools/collision-audit.js) and
 // checks every host gesture (STEPS[i].gestures, 40-choreography.js) and every guest stage (GUEST_CLOSEUPS) against the
 // close-up rules and against the reference list tools/closeup-gestures.json (the design's measured table).
+if (process.argv.includes('--browser')) {
+  require('./closeup-browser.js')(process.argv.slice(2)).catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+  return;
+}
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path'),

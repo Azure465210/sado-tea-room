@@ -81,7 +81,7 @@ const CU = {
   teacher: null,
   avatar: null,
   mainG: null, // the gesture the main camera follows after the Close-up button
-  stats: { renders: 0, ms: 0, stills: 0, stillMs: 0 },
+  stats: { renders: 0, ms: 0, stills: 0, stillMs: 0, minGap: Infinity, bodyHidden: 0, guestRenders: 0, evalInGuest: 0 },
   perf: { last: 0, ema: 0, base: 0, baseT: 0, baseN: 0, over: 0, withInset: 0 },
   said: { id: null, at: -1e9 },
 };
@@ -154,6 +154,7 @@ const cuHandsIn = (g) => g.look.some((n) => n === 'handL' || n === 'handR');
 // The utensils follow their tracks; the hands follow the utensils. So where a utensil is at any moment can be read from the
 // tracks alone, without the body: cheap, and it leaves the body's own smoothing alone (the next frame lays the scene out again).
 function cuTrackEval(s, time) {
+  if (STEPS[step].interactive) CU.stats.evalInGuest++; // must never happen: it would undo the guest's progress (tests check)
   resetRest();
   applyInit(s);
   applyTracks(s.tracks, time, time);
@@ -346,6 +347,8 @@ function cuRenderLive(g, now) {
   if (key === CU.renderKey && CU.quad.material.map === CU.rt.texture) return;
   if (now - CU.lastRender < (CU.tier === 'live-high' ? 50 : 83)) return;
   const t0 = performance.now();
+  if (CU.lastRender) CU.stats.minGap = Math.min(CU.stats.minGap, now - CU.lastRender);
+  if (AVATAR && !AVATAR.headG.visible) CU.stats.bodyHidden++; // the inset pass runs outside Master's view's hideBody
   cuPlaceCam(CU.cam, v.target, v.theta, v.phi, v.r);
   renderer.shadowMap.autoUpdate = false; // the main pass has just drawn this frame's shadow map: reuse it
   cuFill(CU.cam);
@@ -598,7 +601,7 @@ function cuSetText(g) {
   CU.ro.textContent = g.ro;
   CU.how.textContent = g.how;
   CU.chipText.textContent = g.title;
-  const name = `Close-up: ${g.title}. ${g.how}` + (closeupReplay ? ' Replay slowly.' : '');
+  const name = `Close-up: ${g.title}. ${g.how}` + (g.guest ? cuGuestAction(g) : closeupReplay ? ' Replay slowly.' : '');
   CU.pic.setAttribute('aria-label', name);
   CU.chipMain.setAttribute('aria-label', name);
 }
@@ -612,6 +615,7 @@ function cuShow(g, cut) {
     CU.cap.classList.add('cu-swap');
   }
   if (!was || cut) cuCut(g);
+  cuGuestSetup(g); // flipbook, drawing or marks for a guest stage; clears them for a host gesture
   CU.needPlace = true;
   CU.renderKey = '';
   // a polite announcement, once per gesture, at most every 4 s
@@ -630,6 +634,7 @@ function cuHide() {
   CU.alpha = 0;
   CU.view.ready = false;
   cuHideTrails();
+  cuGuestSetup(null);
   CU.quad.material.map = CU.blank;
   if (focused) (document.getElementById('gesturesToggle') || settingsToggle).focus({ preventScroll: true });
 }
@@ -672,6 +677,23 @@ function cuApplyMode(chip) {
   CU.chip.hidden = !asChip;
   return asChip;
 }
+// show the card for now at once (not after the 0.2 s delay): the way back from a slow replay gives focus back to it
+function closeupShowNow() {
+  const s = STEPS[step];
+  CU.due = s.interactive ? cuGuestDue() : cuGestureAt(step, Math.min(t, s.dur));
+  CU.hiddenBy = cuHiddenBy();
+  if (CU.hiddenBy || !CU.due) return false;
+  cuShow(CU.due, true);
+  const chip = CU.minimised || (masterView && !CU.expanded);
+  if (chip) {
+    CU.chipExpand.hidden = false;
+    CU.place = cuPlaceChip(cuObstacles(), cuTopBound());
+  } else cuPlace(CU.due);
+  cuApplyMode(chip);
+  CU.alpha = 1;
+  CU.fig.style.opacity = CU.chip.style.opacity = '1';
+  return true;
+}
 // minimise and expand re-place at once (not on the next frame), so focus can move to the button that takes the place
 CU.min.addEventListener('click', () => {
   CU.minimised = true;
@@ -691,10 +713,13 @@ CU.chipExpand.addEventListener('click', () => {
   cuApplyMode(false);
   (CU.fig.hidden ? CU.chipMain : CU.pic).focus({ preventScroll: true });
 });
-const cuPlay = () => CU.g && closeupReplay && closeupReplay.play(CU.g);
-CU.pic.addEventListener('click', cuPlay);
+const cuPlay = (opener) => CU.g && !CU.g.guest && closeupReplay && closeupReplay.play(CU.g, opener);
+CU.pic.addEventListener('click', () => {
+  if (CU.g && CU.g.guest) cuGuestToggle();
+  else cuPlay(CU.pic);
+});
 CU.chipMain.addEventListener('click', () => {
-  if (!cuPlay()) CU.chipExpand.click(); // with no replay, the chip opens the picture
+  if (!cuPlay(CU.chipMain)) CU.chipExpand.click(); // a guest stage (no replay) or no replay: the chip opens the picture
 });
 
 // why nothing shows right now (null: the inset may show)
@@ -703,8 +728,8 @@ function cuHiddenBy() {
   if (!intro.el.hidden) return 'intro';
   if (!settingsPanel.hidden) return 'settings';
   if (!document.getElementById('endCard').hidden) return 'end';
+  if (STEPS[step].interactive) return cuGuestHiddenBy(); // the guest part follows its stages, not a timeline
   if (document.documentElement.classList.contains('bowl-view')) return 'bowl';
-  if (STEPS[step].interactive) return 'guest'; // the guest part follows its stages, not a timeline
   if (closeupReplay && closeupReplay.active && closeupReplay.active()) return 'replay';
   if (CU.mainG && CU.mainG === CU.due && cam.fov === 30) return 'main'; // the main view already is this close-up
   return null;
@@ -729,7 +754,7 @@ function cuFreeBand() {
   const H = innerHeight,
     top = cuTopBound();
   let bottom = H;
-  for (const sel of ['.sub', '#ask', '.ctrl']) {
+  for (const sel of ['#replayBar', '.sub', '#ask', '.ctrl']) {
     const r = cuRect(document.querySelector(sel));
     if (r && r.y > top + H * 0.25) bottom = Math.min(bottom, r.y - 8);
   }
@@ -738,26 +763,27 @@ function cuFreeBand() {
 // On a narrow screen the width fit alone would put the camera behind a wall (the room is 2.7 m square, walls at ±1.35):
 // the camera stays inside, and the sides of the 4:3 frame are cropped instead (the look points are near its middle).
 function cuMainPreset(g) {
+  return cuFitPreset(cuGoalTarget(g, new THREE.Vector3()), g.cam[0], g.cam[1], g.cam[2], 30);
+}
+function cuFitPreset(target, theta, phi, r0, fov) {
   const { top, bottom, H } = cuFreeBand(),
-    [theta, phi, r0] = g.cam,
     k = (camera.aspect < 0.8 ? 1.12 : 1) * (1 + 0.22 * (RIG.S.legs || 0)), // applyCam's portrait and standing pull-back
     c = Math.cos(phi),
-    target = cuGoalTarget(g, new THREE.Vector3()),
     D = [Math.sin(phi) * Math.sin(theta), c, Math.sin(phi) * Math.cos(theta)];
   let rIn = Infinity;
   if (D[0]) rIn = Math.min(rIn, (Math.sign(D[0]) * 1.25 - target.x) / D[0]);
   if (D[2] < 0) rIn = Math.min(rIn, (-1.25 - target.z) / D[2]);
   if (D[1] > 0) rIn = Math.min(rIn, (2.2 - target.y) / D[1]);
   const r = Math.max(r0, Math.min(r0 * Math.max(1, H / (bottom - top), 4 / 3 / camera.aspect), rIn / k)),
-    d = ((H / 2 - (top + bottom) / 2) / H) * 2 * r * k * Math.tan((15 * Math.PI) / 180);
+    d = ((H / 2 - (top + bottom) / 2) / H) * 2 * r * k * Math.tan((fov / 2) * (Math.PI / 180));
   target.x += d * c * Math.sin(theta);
   target.y -= d * Math.sin(phi);
   target.z += d * c * Math.cos(theta);
-  return { target: target.toArray(), theta, phi, r, fov: 30 };
+  return { target: target.toArray(), theta, phi, r, fov };
 }
 for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null), { passive: true });
 function cuMainFollow() {
-  if (!CU.mainG) return;
+  if (!CU.mainG || (closeupReplay && closeupReplay.active())) return;
   const g = CU.due;
   if (!g || cam.fov !== 30) {
     CU.mainG = null;
@@ -834,6 +860,10 @@ function closeupFrame() {
     CU.stills.clear(); // a new body: the stills are of the old one
     CU.stillOn = null;
     CU.renderKey = '';
+    CU.fixed.clear(); // the targets that follow her hands
+    cuGuestInvalidate(); // the flipbooks
+    gpInvalidate(); // and the Key gestures cards
+    CU.lastStep = -1; // make this step's background work again, for the new body
   }
   const s = STEPS[step],
     time = Math.min(t, s.dur),
@@ -847,10 +877,12 @@ function closeupFrame() {
       if (g.trail) CU.jobs.push(() => cuBuildTrail(step, g));
       if (g.track === 'fixed') CU.jobs.push(() => cuFixedTarget(step, g));
     }
+    CU.jobs.push(...cuFlipJobs(step)); // the guest part's flipbooks of this step's gestures, one frame per job
+    gpStepChanged();
   }
   CU.lastStep = step;
   CU.lastT = time;
-  CU.due = cuGestureAt(step, time);
+  CU.due = s.interactive ? cuGuestDue() : cuGestureAt(step, time);
   cuMainFollow();
   CU.hiddenBy = cuHiddenBy();
   // appear 0.2 s after the window opens; stay 0.5 s after it closes (no flashes when seeking)
@@ -895,7 +927,8 @@ function closeupFrame() {
     const asChip = cuApplyMode(chip);
     CU.alpha = cuReduce.matches ? 1 : Math.min(1, CU.alpha + dtw / 0.2);
     CU.fig.style.opacity = CU.chip.style.opacity = String(CU.alpha);
-    if (!asChip) {
+    if (!asChip && g.guest) cuGuestRender(g, now, dtw); // the guest part: a flipbook, a drawing or the guest's own bowl
+    else if (!asChip) {
       cuGlide(g, dtw);
       const tier = CU.tier || 'live';
       if (tier === 'still') {
@@ -910,8 +943,9 @@ function closeupFrame() {
     }
   }
   // one piece of waiting work per frame, after this frame's pictures (it lays the scene out at another moment; the next
-  // frame lays it out again): the still the inset is waiting for, else a trail or a fixed target of this step
-  const job = wantStill ? () => closeupStill(step, wantStill) : CU.on && !s.interactive && CU.jobs.shift();
+  // frame lays it out again): the still the inset is waiting for, else a card of the open Key gestures panel, else a trail,
+  // a fixed target or a flipbook frame of this step. Never in the guest part: it would undo the guest's progress.
+  const job = s.interactive ? null : wantStill ? () => closeupStill(step, wantStill) : gpNextJob() || (CU.on && CU.jobs.shift());
   if (job)
     try {
       job();
@@ -943,6 +977,8 @@ const CU_API = {
         return tr ? { points: tr.cum.length, from: tr.a, to: tr.b, visible: tr.mesh.visible, drawn: tr.geos[1].drawRange.count } : null;
       })(),
       replay: closeupReplay && closeupReplay.state ? closeupReplay.state() : null,
+      guest: cuGuestState(),
+      panel: gpState(),
     };
   },
   stats: () => ({
@@ -954,10 +990,14 @@ const CU_API = {
     stills: CU.stats.stills,
     msPerStill: CU.stats.stills ? +(CU.stats.stillMs / CU.stats.stills).toFixed(2) : 0,
     rt: CU.rt ? [CU.rtW, CU.rtH, CU.rtMS ? 'msaa' : 'plain'] : null,
+    minGap: CU.stats.minGap === Infinity ? null : +CU.stats.minGap.toFixed(1), // the shortest time between two live renders (ms)
+    bodyHidden: CU.stats.bodyHidden, // live renders made while her head was hidden (Master's view): must stay 0
+    guestRenders: CU.stats.guestRenders,
+    evalInGuest: CU.stats.evalInGuest, // scene evaluations at other moments during the guest part: must stay 0
   }),
   gestures: (i) => ((STEPS[i] && STEPS[i].gestures) || []).map((g) => ({ ...g, step: i })),
   play: (id) => {
-    const g = (STEPS[step].gestures || []).find((x) => x.id === id) || CU.g;
+    const g = (STEPS[step].gestures || []).find((x) => x.id === id) || (CU.g && !CU.g.guest ? CU.g : null);
     return closeupReplay && g ? closeupReplay.play(g) : false;
   },
   stop: () => (closeupReplay ? closeupReplay.stop() : false),
@@ -971,6 +1011,19 @@ const CU_API = {
   setOn: (on) => closeupSetOn(on, false),
   still: (i, id) => {
     const g = ((STEPS[i] && STEPS[i].gestures) || []).find((x) => x.id === id);
-    return g ? closeupStill(i, g).toDataURL('image/png') : null;
+    return g && !STEPS[step].interactive ? closeupStill(i, g).toDataURL('image/png') : null;
   },
+  // for the browser checks (tools/closeup-test.js --browser): the scene, a look point's world position, the inset's target and
+  // the main view's box around a gesture's look points
+  scene: () => scene,
+  point: (name) => cuPoint(name, new THREE.Vector3()).toArray(),
+  target: (id) => {
+    const g = (STEPS[step].gestures || []).find((x) => x.id === id);
+    return g ? cuGoalTarget(g, new THREE.Vector3()).toArray() : null;
+  },
+  focusBox: (id) => {
+    const g = (STEPS[step].gestures || []).find((x) => x.id === id) || CU.g;
+    return g ? cuFocusBox(g) : null;
+  },
+  flipbook: (id, view) => cuFlipSheet(id, view), // a guest flipbook's 12 frames as one PNG (4 x 3), or null if not made yet
 };
