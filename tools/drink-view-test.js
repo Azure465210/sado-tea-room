@@ -10,6 +10,18 @@ const ctx=vm.createContext({THREE,M,O,stage,
   mesh:(g,m)=>new THREE.Mesh(g,m),
   lathe:(pts,m)=>new THREE.Mesh(new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(...p)),32),m)});
 vm.runInContext(src.slice(0,src.indexOf('// chasen (whisk)')),ctx);
+stage.updateMatrixWorld(true);
+const bowlShell = O.bowl.children[0];
+function bowlSurfaceY(x, y, z, direction) {
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, direction, 0));
+  const [hit] = ray.intersectObject(bowlShell);
+  assert.ok(hit, 'Bowl surface must close off this ray');
+  return hit.point.y;
+}
+const almostEqual = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-6);
+almostEqual(bowlSurfaceY(0.005, 0.1, 0.003, -1), 0.012);
+almostEqual(bowlSurfaceY(0.005, -0.1, 0.003, 1), 0.006);
+almostEqual(bowlSurfaceY(0.025, -0.1, 0.003, 1), 0);
 for(const tilt of [0,-0.5,-0.6])for(const fill of [1,2/3,1/3]) {
   ctx.setTeaFill(fill);O.bowl.position.set(-0.05,0.24,0.62);O.bowl.rotation.set(tilt,Math.PI+1.2,0);
   stage.updateMatrixWorld(true);
@@ -21,4 +33,4 @@ for(const tilt of [0,-0.5,-0.6])for(const fill of [1,2/3,1/3]) {
 }
 ctx.setTeaFill(0);assert.equal(O.tea.visible,false);assert.equal(O.froth.visible,false);
 ctx.resetTeaContents();assert.equal(O.tea.position.y,0.03);assert.equal(O.tea.userData.fill,1);assert.equal(O.tea.scale.y,1);
-console.log('PASS: tea visible through rim at all sip tilts/levels; last sip empties bowl; fresh lesson restores liquid geometry.');
+console.log('PASS: solid bowl floor, recessed foot with flat contact, visible tea at all sip tilts/levels, and liquid reset.');

@@ -2,31 +2,52 @@
 // chawan group with liquids; the "front" mark faces the host (-z) while tea is made
 {
   const g = new THREE.Group();
-  const bowl = lathe(
-    [
-      [0.035, 0],
-      [0.045, 0.005],
-      [0.055, 0.02],
-      [0.062, 0.05],
-      [0.066, 0.08],
-      [0.06, 0.08],
-      [0.056, 0.05],
-      [0.048, 0.02],
-      [0.04, 0.012],
-    ],
-    M.glaze,
-    {
-      name: 'Chawan',
-      jp: '茶碗',
-      desc: 'The tea bowl. Its "front" is the most beautiful side; the host turns it toward you before serving.',
-    },
-  );
-  bowl.material = bowl.material.clone();
-  bowl.material.side = THREE.DoubleSide;
+  // Follow the clay from the recessed underside, over the foot and rim, to the inside floor.
+  // Only the annular foot meets the tatami at y=0. Both ends close at the centre.
+  const foot = [
+    [0, 0.006], [0.019, 0.006], [0.021, 0.0056], [0.022, 0.0045],
+    [0.0225, 0.0012], [0.0235, 0], [0.0275, 0], [0.029, 0.0012],
+    [0.0296, 0.004], [0.0298, 0.007], [0.031, 0.0086],
+  ];
+  const outside = [
+    [0.035, 0.010], [0.041, 0.012], [0.047, 0.0155], [0.052, 0.021],
+    [0.056, 0.030], [0.059, 0.040], [0.0615, 0.052], [0.063, 0.064],
+    [0.0648, 0.0745], [0.066, 0.0783], [0.0656, 0.0795], [0.0645, 0.080],
+    [0.0622, 0.080], [0.0609, 0.0791], [0.0604, 0.0775],
+  ];
+  const inside = [
+    [0.0596, 0.073], [0.0576, 0.064], [0.0562, 0.054], [0.0545, 0.045],
+    [0.0528, 0.037], [0.0513, 0.030], [0.0493, 0.024], [0.0475, 0.020],
+    [0.044, 0.0168], [0.039, 0.0147], [0.032, 0.0131], [0.022, 0.0123],
+    [0.012, 0.012], [0, 0.012],
+  ];
+  const profile = [...foot, ...outside, ...inside];
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 64);
+  const vertices = geometry.getAttribute('position');
+  const colors = new Float32Array(vertices.count * 3);
+  const bareClay = new THREE.Color(0x9b7457);
+  const frontGlaze = new THREE.Color(0xa86a40);
+  const tint = new THREE.Color();
+  for (let i = 0; i < vertices.count; i++) {
+    const point = i % profile.length;
+    tint.copy(point < foot.length ? bareClay : M.glaze.color);
+    if (point >= foot.length && point < foot.length + outside.length && vertices.getZ(i) < 0) {
+      // The front mark is part of the glaze, so it follows the curved wall.
+      const spread = Math.hypot(vertices.getX(i) / 0.027, (vertices.getY(i) - 0.054) / 0.024);
+      tint.lerp(frontGlaze, 0.8 * (1 - THREE.MathUtils.smoothstep(spread, 0.25, 1)));
+    }
+    tint.toArray(colors, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const glaze = M.glaze.clone();
+  glaze.color.set(0xffffff);
+  glaze.vertexColors = true;
+  const bowl = mesh(geometry, glaze, {
+    name: 'Chawan',
+    jp: '茶碗',
+    desc: 'The tea bowl. Its "front" is the most beautiful side; the host turns it toward you before serving.',
+  });
   g.add(bowl);
-  const mark = mesh(new THREE.BoxGeometry(0.022, 0.035, 0.004), M.clay, { shadow: false });
-  mark.position.set(0, 0.055, -0.064);
-  g.add(mark);
   const water = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.012, 24), M.water, { shadow: false });
   water.position.y = 0.03;
   water.visible = false;

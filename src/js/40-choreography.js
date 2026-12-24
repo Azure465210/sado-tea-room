@@ -3,7 +3,7 @@ const REST_ROT=1.36,ONKAMA_ROT=0.8,DIP_ROT=0.3;   // point the kettle handle tow
 const HIP_L=h2s(...HAND.hip(1));        // where the fukusa hangs from the obi: her left hip
 const FUK_TUCKED=[0.09,4,0.14],FUK_OPEN=[0.27,1,0.28],FUK_PAD=[0.09,6,0.14];
 const KAMALID_ON_KAMA=[KAMA[0],0.285,KAMA[2]],KAMALID_ON_FUTAOKI=[FUTA[0],0.058,FUTA[2]];
-const CHAKIN_IN_BOWL=[-0.02,0.03,0.42],CHAKIN_ON_LID=[FUTA[0],0.072,FUTA[2]-0.01],CHAKIN_ASIDE=[-0.3,0.006,0.27];
+const CHAKIN_IN_BOWL=[-0.02,0.0191,0.42],CHAKIN_ON_LID=[FUTA[0],0.072,FUTA[2]-0.01],CHAKIN_ASIDE=[-0.3,0.006,0.27];
 const KASHIKI_HOME=[0.36,0,0.36],KASHIKI_SERVED=[0.4,0,0.5];
 const REST={
   bowl:{pos:[-0.02,0,0.42],rot:[0,0,0]},
@@ -144,7 +144,7 @@ const STEPS=[
           {o:'torso',p:'rot',k:[[3.5,0,0,0],[5,0.12,0,0.2],[8.6,0.12,0,0.2],[10,0,0,0]]},
           // chakin from the bowl onto the lid, with the right hand
           {o:'handR',p:'pos',k:[[11,...HR],[11.8,B[0],0.09,B[2]],[12.6,FUTA[0],0.12,FUTA[2]],[13.3,...HR]]},
-          {o:'chakin',p:'pos',k:[[11.8,...CHAKIN_IN_BOWL],[12.6,...CHAKIN_ON_LID]]},
+          {o:'chakin',p:'pos',k:[[11.8,...CHAKIN_IN_BOWL],[12.1,CHAKIN_IN_BOWL[0],0.092,CHAKIN_IN_BOWL[2]],[12.6,...CHAKIN_ON_LID]]},
           ...L.tracks,
           // chasen-toshi: whisk into the bowl, lift & look twice, swish, back to its place
           {o:'handR',p:'pos',k:[[L.end,...HR],[L.end+1,0.24,0.1,0.44],[L.end+2.2,0.0,0.12,0.42],[L.end+3.5,0.0,0.3,0.42],[L.end+4.5,0.0,0.12,0.42],[L.end+5.5,0.0,0.3,0.42],[L.end+6.5,0.0,0.12,0.42],[L.end+9,0.0,0.12,0.42],[L.end+10,0.24,0.1,0.44],[L.end+11,...HR]]},
