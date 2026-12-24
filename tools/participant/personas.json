@@ -1,0 +1,103 @@
+{
+  "about": "The five simulated participants. `who` is the description a persona is given; every other field turns that description into explicit numbers and switches that tools/virtual-participant.js follows. Times are seconds, reading speeds are words (English) or characters (Japanese) per minute.",
+  "fields": {
+    "device": "viewport in CSS pixels, deviceScaleFactor, touch, and reducedMotion. Browser zoom is modelled the way a browser does it: at 150 % a 1280x800 window shows 853x533 CSS pixels at 1.5 device pixels each.",
+    "input": "mouse | touch | keyboard: the only way this participant acts",
+    "instructor": "name as said in the packet, and the words used to recognise that instructor's card on screen",
+    "narration": "en | ja | default: what is chosen under 'Narration language' where the page offers it (default = leave the page's own choice)",
+    "voice": "true = leaves 'read aloud' on and waits for speech; false = switches it off and reads captions only",
+    "reading": "wpm for English text, cpm for Japanese text, caption = en | ja (which caption line this participant reads)",
+    "patience": "seconds without any cue before the participant records that it is stuck and starts trying controls; giveUp = seconds after which it abandons the lesson altogether (null = never)",
+    "next": "policy prompt = presses Next when the page says so (literal = any on-screen sentence that says 'Press Next'; stepEnd = only when the step has finished); policy early = presses Next after reading `afterLines` caption lines or after `maxSeconds` in a step",
+    "aids": "which optional aids are used, and in which steps (1-8). questions: how many per listed step. views: camera views by step. poses: steps in which pose pictures are opened. closeupWindow: clicks a close-up window when the page shows one. repeat: steps watched twice. guestGuide, settingsTour, tapUtensils, hearGreeting: once each.",
+    "whisk": "pointer | touch | keys: what is tried first in the whisking stage (the other way the page names is tried after `patience` without progress)",
+    "afterEnd": "what happens at the end card: stop | watchAgain | switchInstructor (to another instructor, then watch one step again)"
+  },
+  "personas": [
+    {
+      "id": "first-timer",
+      "who": "An exchange student who has never seen a tea ceremony. Intermediate English. Laptop, 1366x768, mouse. Chooses Shizue, English narration, voice on. Patient: waits for each spoken line to finish, reads captions at about 150 words per minute, opens one question in most steps, follows on-screen instructions literally.",
+      "device": { "name": "laptop", "viewport": { "width": 1366, "height": 768 }, "deviceScaleFactor": 1, "touch": false, "reducedMotion": false },
+      "input": "mouse",
+      "instructor": { "name": "Shizue", "match": "shizue|静江" },
+      "narration": "en",
+      "voice": true,
+      "reading": { "wpm": 150, "cpm": 250, "caption": "en" },
+      "patience": { "seconds": 30, "giveUp": null },
+      "next": { "policy": "prompt", "cue": "literal", "waitForSpeech": true },
+      "aids": { "hearGreeting": true, "questions": { "steps": [1, 2, 3, 5, 7, 8], "perStep": 1 }, "views": {}, "poses": [], "closeupWindow": false, "repeat": [], "guestGuide": false, "settingsTour": false, "tapUtensils": 0 },
+      "whisk": "pointer",
+      "afterEnd": { "do": "watchAgain" }
+    },
+    {
+      "id": "phone-hurry",
+      "who": "A student on a phone (390x844, touch) on the train. Voice off, so captions only (reads about 200 words per minute). Chooses Urone If. Impatient: taps Next as soon as they think they understood, and gives up on anything that takes more than about 10 seconds to work out.",
+      "device": { "name": "phone", "viewport": { "width": 390, "height": 844 }, "deviceScaleFactor": 3, "touch": true, "reducedMotion": false },
+      "input": "touch",
+      "instructor": { "name": "Urone If", "match": "urone|虚音|\\bifu?\\b" },
+      "narration": "default",
+      "voice": false,
+      "reading": { "wpm": 200, "cpm": 300, "caption": "en" },
+      "patience": { "seconds": 10, "giveUp": 25 },
+      "next": { "policy": "early", "afterLines": 2, "maxSeconds": 14, "waitForSpeech": false },
+      "aids": { "hearGreeting": false, "questions": { "steps": [], "perStep": 0 }, "views": {}, "poses": [], "closeupWindow": false, "repeat": [], "guestGuide": false, "settingsTour": false, "tapUtensils": 0 },
+      "whisk": "touch",
+      "afterEnd": { "do": "stop" }
+    },
+    {
+      "id": "japanese-listener",
+      "who": "A Japanese first-year student who knows basic tea words but has never done temae. Laptop, 1280x800, mouse. Chooses Shizue with Japanese narration, voice on. Uses Repeat and the pose pictures in the fukusa step because it is the hardest.",
+      "device": { "name": "laptop", "viewport": { "width": 1280, "height": 800 }, "deviceScaleFactor": 1, "touch": false, "reducedMotion": false },
+      "input": "mouse",
+      "instructor": { "name": "Shizue", "match": "shizue|静江" },
+      "narration": "ja",
+      "voice": true,
+      "reading": { "wpm": 110, "cpm": 500, "caption": "ja" },
+      "patience": { "seconds": 25, "giveUp": null },
+      "next": { "policy": "prompt", "cue": "stepEnd", "waitForSpeech": true },
+      "aids": { "hearGreeting": true, "questions": { "steps": [3], "perStep": 1 }, "views": {}, "poses": [3], "closeupWindow": false, "repeat": [3], "guestGuide": false, "settingsTour": false, "tapUtensils": 0 },
+      "whisk": "pointer",
+      "afterEnd": { "do": "stop" }
+    },
+    {
+      "id": "keyboard-large-text",
+      "who": "A learner with low vision who uses only the keyboard, 150 % browser zoom and reduced motion. Desktop, 1280x800. Shizue, English narration, voice on. Needs a visible focus mark, readable text and keyboard access to every control, including the whisking and drinking.",
+      "device": { "name": "desktop at 150 % zoom", "viewport": { "width": 853, "height": 533 }, "deviceScaleFactor": 1.5, "window": { "width": 1280, "height": 800 }, "zoom": 1.5, "touch": false, "reducedMotion": true },
+      "input": "keyboard",
+      "instructor": { "name": "Shizue", "match": "shizue|静江" },
+      "narration": "en",
+      "voice": true,
+      "reading": { "wpm": 120, "cpm": 250, "caption": "en" },
+      "patience": { "seconds": 40, "giveUp": null },
+      "next": { "policy": "prompt", "cue": "stepEnd", "waitForSpeech": true },
+      "aids": { "hearGreeting": true, "questions": { "steps": [1, 3], "perStep": 1 }, "views": {}, "poses": [], "closeupWindow": false, "repeat": [], "guestGuide": false, "settingsTour": true, "tapUtensils": 0, "tabAudit": true },
+      "whisk": "keys",
+      "afterEnd": { "do": "watchAgain" }
+    },
+    {
+      "id": "tea-club",
+      "who": "A tea-club member with two years of Urasenke lessons. Desktop, 1920x1080, mouse. Watches every step fully with Urone If, then watches step 3 (purifying the tools with the fukusa) again with Shizue. Uses every viewing aid the page offers (Close-up, Master's view, pose pictures, questions, any close-up window). Looks for anything a tea teacher would call wrong or misleading.",
+      "device": { "name": "desktop", "viewport": { "width": 1920, "height": 1080 }, "deviceScaleFactor": 1, "touch": false, "reducedMotion": false },
+      "input": "mouse",
+      "instructor": { "name": "Urone If", "match": "urone|虚音|\\bifu?\\b" },
+      "narration": "default",
+      "voice": true,
+      "reading": { "wpm": 180, "cpm": 350, "caption": "en" },
+      "patience": { "seconds": 20, "giveUp": null },
+      "next": { "policy": "prompt", "cue": "stepEnd", "waitForSpeech": true },
+      "aids": {
+        "hearGreeting": true,
+        "questions": { "steps": [1, 2, 3, 4, 5, 6, 7, 8], "perStep": 2 },
+        "views": { "3": ["Close-up", "Master's view"], "4": ["Close-up"], "5": ["Master's view"], "6": ["Overhead"], "7": ["Close-up", "Master's view"], "8": ["Close-up"] },
+        "poses": [3, 4],
+        "closeupWindow": true,
+        "repeat": [],
+        "guestGuide": true,
+        "settingsTour": true,
+        "tapUtensils": 4
+      },
+      "whisk": "pointer",
+      "afterEnd": { "do": "switchInstructor", "to": { "name": "Shizue", "match": "shizue|静江" }, "narration": "en", "watchStep": 3 }
+    }
+  ]
+}
