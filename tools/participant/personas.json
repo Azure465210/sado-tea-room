@@ -9,9 +9,24 @@
     "reading": "wpm for English text, cpm for Japanese text, caption = en | ja (which caption line this participant reads)",
     "patience": "seconds without any cue before the participant records that it is stuck and starts trying controls; giveUp = seconds after which it abandons the lesson altogether (null = never)",
     "next": "policy prompt = presses Next when the page says so (literal = any on-screen sentence that says 'Press Next'; stepEnd = only when the step has finished); policy early = presses Next after reading `afterLines` caption lines or after `maxSeconds` in a step",
-    "aids": "which optional aids are used, and in which steps (1-8). questions: how many per listed step. views: camera views by step. poses: steps in which pose pictures are opened. closeupWindow: clicks a close-up window when the page shows one. repeat: steps watched twice. guestGuide, settingsTour, tapUtensils, hearGreeting: once each.",
+    "aids": "which optional aids are used, and in which steps (1-8). questions: how many per listed step. views: camera views by step. poses: steps in which pose pictures are opened. closeupWindow: clicks a close-up window when the page shows one. demonstration: 'all' = presses every button whose words offer to show the gesture another way (Watch avatar, Watch video and the like), 'once' = each such button once in the whole visit; it records what the button gave and never follows a link out of the lesson. repeat: steps watched twice. guestGuide, settingsTour, tapUtensils, hearGreeting: once each.",
     "whisk": "pointer | touch | keys: what is tried first in the whisking stage (the other way the page names is tried after `patience` without progress)",
     "afterEnd": "what happens at the end card: stop | watchAgain | switchInstructor (to another instructor, then watch one step again)"
+  },
+  "sources": {
+    "about": "Where the numbers come from. A number with a published source says so; every other number is this tool's own assumption and is to be read as such. None of them was measured on the learners of this lesson: that is what the study with real learners is for.",
+    "reading.wpm": "English, words a minute. Adults read English prose silently at about 238 words a minute on average (Brysbaert 2019, 'How many words do we read per minute?', Journal of Memory and Language 109). The BBC Subtitle Guidelines set subtitles at 160 to 180 words a minute. The personas are placed around these: 180 and 200 for the fluent readers (tea-club, phone-hurry), 150 for an intermediate second-language reader, 120 for a reader at 150 % zoom with low vision, 110 for the Japanese student reading English. The four lower values are assumptions of this tool, chosen below the subtitle rate.",
+    "reading.cpm": "Japanese, characters a minute. The usual rule for Japanese film subtitles is 4 characters a second (240 a minute). 500 for the Japanese student is this tool's assumption for an adult reading her own language (commonly quoted figures run from 400 to 600); 250 to 350 for the others only matters for the few Japanese words on screen.",
+    "reading time of a line": "words (or characters) divided by the speed, plus 0.4 s to find the line. A caption counts as too short below 90 % of that time. Both the 0.4 s and the 90 % are assumptions of this tool.",
+    "patience.seconds": "10 s for the hurried phone user follows the well-known limit of about 10 seconds for keeping a user's attention on one task (Nielsen 1993, Usability Engineering, chapter 5). 20 to 40 s for the others and giveUp 25 s are assumptions of this tool that describe the persona; they are not measured values.",
+    "dead click": "an effect is looked for during 1.8 s after a press (1.2 s in a quick run, up to 5 s when the machine holds the page up). Nielsen's limit for an uninterrupted train of thought is 1 s; 1.8 s leaves room for the slow test machine. Assumption of this tool.",
+    "small text": "12 CSS px. No standard names a smallest size; 12 px is a common lower bound in style guides. Assumption of this tool.",
+    "contrast": "4.5:1 for text: WCAG 2.2, success criterion 1.4.3 Contrast (Minimum), level AA. The extra line 'no quarter of a text below 3:1' is this tool's own, for text that lies on a moving picture.",
+    "touch targets": "24 x 24 CSS px: WCAG 2.2, success criterion 2.5.8 Target Size (Minimum), level AA. 44 x 44 CSS px: WCAG 2.2, success criterion 2.5.5 Target Size (Enhanced), level AAA, and the 44 pt of Apple's Human Interface Guidelines; recommended, not required.",
+    "loudness": "-16 LUFS is a common target for speech in podcasts and on the web (it is the upper limit named in the AES recommendation for streamed audio, TD1004); it is not a rule for web pages. A clip counts as quiet 4 dB or more below it: assumption of this tool.",
+    "voice late": "0.7 s from a caption appearing to its first sound (median). Assumption of this tool.",
+    "hands and items covered": "visible in at least 75 % of the one-second samples. Assumption of this tool.",
+    "machine": "a time is marked 'not reliable on this machine' where the lesson clock ran outside 90 to 110 % of real time or the page stood still for more than 0.5 s in the five-second windows around it. Assumption of this tool."
   },
   "personas": [
     {
@@ -25,7 +40,7 @@
       "reading": { "wpm": 150, "cpm": 250, "caption": "en" },
       "patience": { "seconds": 30, "giveUp": null },
       "next": { "policy": "prompt", "cue": "literal", "waitForSpeech": true },
-      "aids": { "hearGreeting": true, "questions": { "steps": [1, 2, 3, 5, 7, 8], "perStep": 1 }, "views": {}, "poses": [], "closeupWindow": false, "repeat": [], "guestGuide": false, "settingsTour": false, "tapUtensils": 0 },
+      "aids": { "hearGreeting": true, "questions": { "steps": [1, 2, 3, 5, 7, 8], "perStep": 1 }, "views": {}, "poses": [], "closeupWindow": false, "demonstration": "once", "repeat": [], "guestGuide": false, "settingsTour": false, "tapUtensils": 0 },
       "whisk": "pointer",
       "afterEnd": { "do": "watchAgain" }
     },
@@ -91,6 +106,7 @@
         "views": { "3": ["Close-up", "Master's view"], "4": ["Close-up"], "5": ["Master's view"], "6": ["Overhead"], "7": ["Close-up", "Master's view"], "8": ["Close-up"] },
         "poses": [3, 4],
         "closeupWindow": true,
+        "demonstration": "all",
         "repeat": [],
         "guestGuide": true,
         "settingsTour": true,

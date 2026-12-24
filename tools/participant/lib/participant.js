@@ -3,6 +3,7 @@
 // through screenshots, and it acts only with real input: the mouse, a finger or the keyboard.
 // The lesson flow (what it does with what it sees) is in flow.js.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const png = require('./png.js');
 
@@ -15,6 +16,18 @@ const round = (x, n = 2) => (x == null || isNaN(x) ? null : Math.round(x * 10 **
 const q = (s) => '“' + String(s).replace(/\s+/g, ' ').trim() + '”';
 const STEP_RE = /^step\s*(\d+)\s*[·•:.\-–—]\s*(.+)$/i;
 const RESTART_RE = /\b(again|another)\b|restart|start over/i;
+const short = (s, n = 70) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+const hasWords = (s) => (String(s).match(/[A-Za-zÀ-ÿ0-9\u3040-\u30ff\u4e00-\u9fff]/g) || []).length >= 2;
+// A control in the words a sighted learner sees on it. A picture without words is called a picture button; the name a
+// screen reader would say for it is given beside it and marked as such (the tool recognises pictures only by that name).
+function label(c) {
+  if (!c) return '';
+  const shown = String(c.shown || '').trim(),
+    name = String(c.name || '').trim();
+  if (hasWords(shown)) return short(shown, 70);
+  if (!name) return shown ? `${shown} (a picture button)` : `an unnamed ${c.kind}`;
+  return `${shown ? shown + ' ' : ''}(a picture button; its name for screen readers is ${short(name, 60)})`;
+}
 
 class Participant {
   constructor({ page, cdp, persona, outDir, opts }) {
@@ -44,6 +57,10 @@ class Participant {
     this.bars = new Map();
     this.pendingContrast = [];
     this.pcm = [];
+    this.changes = []; // every change of visible text, kept so that the effect of an action can be told from what was running anyway
+    this.frontNow = null; // the window in front, since when, and the action it followed (if any)
+    this.outside = new Map(); // links that leave the lesson: seen, never followed
+    this.gapMax = 0;
     this.log = {
       meta: {},
       events: [], // the time line: what appeared, what was done, what was noted
@@ -62,6 +79,8 @@ class Participant {
       tabAudits: [],
       errors: [],
       audio: {},
+      outsideLinks: [], // links that leave the lesson (another site, a new tab): seen, measured, never followed
+      machine: { cpus: os.cpus().length, load: [] }, // how busy the test machine was (1-minute load average, every 10 s)
     };
   }
 
@@ -115,6 +134,19 @@ class Participant {
     }
     this.absorb(raw);
     const S = (this.S = this.snapshot(raw));
+    // which window is in front, since when, and whether it came up after something I pressed
+    const root = S.front ? S.front.root : null;
+    if (root !== (this.frontNow ? this.frontNow.root : null)) {
+      const a = this.lastAction;
+      this.frontNow = root ? { root, since: S.t, by: a && this.byMe(S.t, 1.5) ? { n: a.n, label: a.label, name: a.name || a.label } : null } : null;
+    }
+    if (S.front) S.front.by = this.frontNow.by;
+    // a sample of the hands and utensils taken while a window or panel that I opened myself was up says nothing about the page
+    const tr = this.log.truth[this.log.truth.length - 1];
+    if (tr && tr.t === S.t && ((S.front && this.frontNow.by) || [...(this.regions || new Map()).values()].some((r) => r.mine))) tr.own = true;
+    // how busy the machine is, every 10 s
+    const M = this.log.machine;
+    if (!M.load.length || S.t - M.load[M.load.length - 1].t >= 10) M.load.push({ t: round(S.t, 1), load1: round(os.loadavg()[0], 2) });
     if (!opts.noShot) {
       if (this.wantShot) await this.shot(this.wantShot.reason, { kind: this.wantShot.kind });
       else if (this.t() - this.lastShotAt >= (this.fast ? 8 : 5)) await this.shot('what the screen looked like while I waited', { kind: 'periodic' });
@@ -126,9 +158,19 @@ class Participant {
     S.t = this.rel(raw.now);
     for (const tx of S.texts) tx.since = (this.onScreen.get(tx.key) || {}).from;
     const seen = (c) => c.hit === 'ok' || c.hit === 'partly';
-    S.usable = S.controls.filter((c) => seen(c) && !c.disabled);
+    // a link that leaves the lesson (another site, a new tab) is seen and measured, but never within reach: the participant
+    // stays in the lesson
+    S.leaving = S.controls.filter((c) => c.leaves && (seen(c) || c.hit === 'scrolled-out'));
+    for (const c of S.leaving) {
+      if (this.outside.has(c.name)) continue;
+      const rec = { t: S.t, step: this.step.n, name: c.name, shown: c.shown, why: c.leaves, width: c.rect.width, height: c.rect.height, region: c.region ? c.region.name : '' };
+      this.outside.set(c.name, rec);
+      this.log.outsideLinks.push(rec);
+      this.note('outside-link', { what: `a link that leaves the lesson (not followed): ${q(label(c))}; ${c.leaves}`, name: c.name, why: c.leaves });
+    }
+    S.usable = S.controls.filter((c) => seen(c) && !c.disabled && !c.leaves);
     // not in view, but in a box that scrolls: a learner finds these by scrolling
-    S.further = S.controls.filter((c) => c.hit === 'scrolled-out' && !c.disabled);
+    S.further = S.controls.filter((c) => c.hit === 'scrolled-out' && !c.disabled && !c.leaves);
     S.covered = S.controls.filter((c) => c.hit === 'covered');
     // a window in front: two or more controls lie covered by one and the same panel, which has usable controls of its own
     S.front = null;
@@ -150,14 +192,18 @@ class Participant {
     const now = this.rel(raw.now);
     this.justClosed = [];
     // --- every change of visible text
+    const liveTicks = new Set(raw.events.filter((ev) => ev.live && !ev.control).map((ev) => ev.t));
     for (const ev of raw.events) {
       const t = this.rel(ev.t);
       if (ev.control) {
         if (ev.ev === 'change') this.note('label', { t, text: ev.text, was: ev.was, what: `a button's label changed from ${q(ev.was)} to ${q(ev.text)}` });
         this.lastChange = Math.max(this.lastChange, t);
+        this.changes.push({ t, kind: 'label', key: ev.control });
         continue;
       }
       const old = this.onScreen.get(ev.key);
+      // (a line that changes in the same instant as a caption is its translation: it runs with the caption)
+      this.changes.push({ t, kind: ev.live ? 'live' : 'text', region: ev.region ? ev.region.name : old ? old.region : '', withLive: !ev.live && liveTicks.has(ev.t), key: ev.key });
       if (old && (ev.ev === 'change' || ev.ev === 'gone')) {
         this.closeText(old, t);
         this.justClosed.push(old);
@@ -169,12 +215,21 @@ class Participant {
         const inDialog = !!ev.inDialog || !!(ev.region && ev.region.dialog);
         const head = STEP_RE.exec(ev.text);
         if (head) this.setStep(Number(head[1]), head[2].trim(), t);
-        const entry = { key: ev.key, text: ev.text, from: t, to: null, live: ev.live, heading: ev.heading, fontPx: ev.fontPx, rect: ev.rect, ink: ev.ink, color: ev.color, alpha: ev.alpha, lang: ev.lang, region: ev.region ? ev.region.name : '', inDialog, step: this.step.n, sameTick: ev.t };
+        const entry = { key: ev.key, text: ev.text, from: t, to: null, live: ev.live, heading: ev.heading, fontPx: ev.fontPx, rect: ev.rect, ink: ev.ink, color: ev.color, alpha: ev.alpha, lang: ev.lang, region: ev.region ? ev.region.name : '', inDialog, step: this.step.n, sameTick: ev.t, cut: ev.cut };
         this.onScreen.set(ev.key, entry);
         const seen = this.log.seenTexts[ev.text] || (this.log.seenTexts[ev.text] = { fontPx: ev.fontPx, first: t, step: this.step.n, region: entry.region, clipped: ev.clipped, offscreen: ev.offscreen });
         seen.fontPx = Math.min(seen.fontPx, ev.fontPx);
         if (ev.clipped) seen.clipped = true;
         if (ev.offscreen) seen.offscreen = true;
+        // cut off above or below by a box that clips or scrolls: only the words in `text` could be read
+        if (ev.cut) {
+          const id = ev.key + '|' + ev.cut.box,
+            list = (this.log.cutTexts = this.log.cutTexts || []);
+          let c = list.find((x) => x.id === id && x.step === this.step.n);
+          if (!c) list.push((c = { id, t, step: this.step.n, region: entry.region, visible: ev.text, hiddenLines: ev.cut.hiddenLines, lines: ev.cut.lines, boxHeight: ev.cut.boxHeight, scrolls: ev.cut.scrolls, fullLength: ev.cut.full }));
+          else if (ev.cut.hiddenLines > c.hiddenLines) Object.assign(c, { visible: ev.text, hiddenLines: ev.cut.hiddenLines, lines: ev.cut.lines });
+          if (!this.wantShot) this.wantShot = { reason: `text was cut off at the edge of a box ${ev.cut.boxHeight} px high`, kind: 'layout' };
+        }
         if (ev.live && !inDialog && !ev.heading && ev.fontPx >= 9) {
           entry.caption = true;
           entry.n = this.captions.length + 1;
@@ -201,7 +256,9 @@ class Participant {
       this.regions = this.regions || new Map();
       for (const [name, list] of open) {
         if (!this.regions.has(name)) {
-          this.regions.set(name, { from: now });
+          // mine: it came up when I pressed a control that says it opens something (a settings button, a menu)
+          const a = this.lastAction;
+          this.regions.set(name, { from: now, mine: !!(a && a.opens && this.byMe(now, 1.5)) });
           const text = list.map((o) => o.text).join(' · ');
           this.note('panel', { t: now, name, text: text.slice(0, 400), what: `a panel appeared: ${q(name)}` });
           if (!this.wantShot) this.wantShot = { reason: `the panel ${q(name)} appeared`, kind: 'panel' };
@@ -281,21 +338,29 @@ class Participant {
     }
     // --- frames
     const f = raw.frames;
+    if (f) this.gapMax = Math.max(this.gapMax, f.maxGapMs || 0);
     if (f && (!this.lastFrames || now - this.lastFrames.t >= 5)) {
       if (this.lastFrames) {
         const dt = now - this.lastFrames.t;
-        this.log.frames.push({ t: now, drawnPerSecond: round((f.drawn - this.lastFrames.drawn) / dt, 1), runsPerSecond: round((f.drawn + f.logic - this.lastFrames.drawn - this.lastFrames.logic) / dt, 1), clockRate: round((f.clock - this.lastFrames.clock) / Math.max(0.01, f.real - this.lastFrames.real), 3), drawBlockMs: f.drawBlockMs, maxGapMs: f.maxGapMs });
+        // one window of about five seconds: how fast the lesson clock ran against the wall clock, and the longest time the
+        // page stood still in it (maxGapMs)
+        this.log.frames.push({ from: this.lastFrames.t, t: now, drawnPerSecond: round((f.drawn - this.lastFrames.drawn) / dt, 1), runsPerSecond: round((f.drawn + f.logic - this.lastFrames.drawn - this.lastFrames.logic) / dt, 1), clockRate: round((f.clock - this.lastFrames.clock) / Math.max(0.01, f.real - this.lastFrames.real), 3), drawBlockMs: f.drawBlockMs, maxGapMs: this.gapMax });
       }
       this.lastFrames = { t: now, drawn: f.drawn, logic: f.logic, clock: f.clock, real: f.real };
+      this.gapMax = 0;
     }
     // --- controls: sizes, covered or blocked ones, sideways overflow
     const usable = raw.controls.filter((c) => (c.hit === 'ok' || c.hit === 'partly') && !c.disabled),
       covered = raw.controls.filter((c) => c.hit === 'covered');
     for (const c of raw.controls) {
       if (c.hit === 'offscreen' || c.hit === 'scrolled-out' || !c.name) continue;
-      const id = c.kind + ':' + c.name,
-        s = this.log.seenControls[id] || (this.log.seenControls[id] = { name: c.name, kind: c.kind, first: now, step: this.step.n, width: c.rect.width, height: c.rect.height, region: c.region ? c.region.name : '', group: c.group, used: 0, usable: false });
-      if (c.rect.width * c.rect.height < s.width * s.height) Object.assign(s, { width: c.rect.width, height: c.rect.height });
+      // (the size is that of the area a finger can use: a tick box counts together with the label it sits in)
+      const size = c.tap || c.rect,
+        id = c.kind + ':' + c.name,
+        s = this.log.seenControls[id] || (this.log.seenControls[id] = { name: c.name, shown: label(c), kind: c.kind, first: now, step: this.step.n, width: size.width, height: size.height, region: c.region ? c.region.name : '', group: c.group, used: 0, usable: false });
+      if (size.width * size.height < s.width * s.height) Object.assign(s, { width: size.width, height: size.height });
+      if (c.tap) s.withLabel = true;
+      if (c.leaves) s.leaves = c.leaves;
       if (c.hit !== 'covered' && !c.disabled) s.usable = true;
       if (c.fontPx) s.fontPx = Math.min(s.fontPx || 99, c.fontPx);
     }
@@ -357,6 +422,7 @@ class Participant {
     this.log.steps.push({ n, title, from: t, to: null, visit, mode: this.mode || 'main', instructor: this.instructor ? this.instructor.name : '' });
     this.stepState = { aids: this.planAids ? this.planAids(n) : [], captions0: this.captions.length, asked: [], views: [], nextAt: -9 };
     this.stage = null;
+    if (this.stuck && this.settleStuck) this.settleStuck({ t }, true); // the lesson moved on: the stuck moment is over
     this.stuck = null;
     this.idleSince = null;
     this.note('step', { t, what: `the heading changed to “Step ${n} · ${title}”`, n, title, visit });
@@ -493,7 +559,7 @@ class Participant {
         want = vertical ? sc.dy : sc.dx,
         size = vertical ? sc.height : sc.width,
         step = Math.sign(want) * Math.min(Math.abs(want), size * 0.7);
-      const a = await this.act({ verb: `scrolled ${vertical ? (want > 0 ? 'down' : 'up') : 'sideways'} to look for`, label: c.name || 'more controls', why: 'it was not in view', at: [sc.x, sc.y], input, wait: 0.9 }, async () => {
+      const a = await this.act({ verb: `scrolled ${vertical ? (want > 0 ? 'down' : 'up') : 'sideways'} to look for`, label: label(c) || 'more controls', why: 'it was not in view', at: [sc.x, sc.y], input, wait: 0.9, any: true }, async () => {
         if (input === 'touch') {
           const from = { x: sc.x - (vertical ? 0 : -step / 2), y: sc.y - (vertical ? -step / 2 : 0) },
             to = { x: sc.x - (vertical ? 0 : step / 2), y: sc.y - (vertical ? step / 2 : 0) };
@@ -519,52 +585,167 @@ class Participant {
   signature(S) {
     return S.controls.map((c) => [c.key, c.name, c.hit, c.disabled, c.pressed, c.checked, c.expanded, c.value, c.current].join('~')).join('|') + '#' + (S.focus ? S.focus.key : '') + '#' + (S.stepHeading ? S.stepHeading.n : '');
   }
-  // do something, then watch for up to `wait` seconds whether anything visible changed (if not: a dead click)
-  async act(desc, fn) {
-    const n = this.log.actions.length + 1;
-    const mark = desc.at ? { x: desc.at[0], y: desc.at[1] } : null;
-    const shot = await this.shot(desc.shotReason || `just before I ${desc.verb} ${desc.label ? q(desc.label) : ''}`.trim(), { kind: 'action', mark, path: desc.path, force: true });
-    const a = { n, t: round(this.t(), 2), step: this.step.n, input: desc.input || this.persona.input, verb: desc.verb, label: desc.label || '', why: desc.why || '', at: desc.at, shot: shot ? shot.n : null, expect: desc.expect !== false };
-    this.log.actions.push(a);
-    this.lastAction = a;
-    this.note('action', { n, what: `I ${desc.verb} ${desc.label ? q(desc.label) : ''}`.trim(), why: desc.why, shot: a.shot });
-    if (desc.control) {
-      const s = this.log.seenControls[desc.control.kind + ':' + desc.control.name];
-      if (s) s.used++;
+  // ---- what an action did. An effect counts only when it can be tied to the action: a change of the control that was
+  // pressed, of its panel, of a window, of the step or of the task, speech that it started or stopped, or something
+  // that changed in the very moment of the press. Caption lines and progress bars that were running anyway do not count.
+  controlSig(S, c) {
+    const x = S && S.controls.find((k) => k.key === c.key);
+    if (!x || x.hit === 'offscreen') return 'gone';
+    return [x.name, x.shown, x.disabled, x.pressed, x.checked, x.expanded, x.value, x.current].join('~');
+  }
+  effectBase(c) {
+    const S = this.S;
+    return {
+      step: S && S.stepHeading ? S.stepHeading.n + '|' + S.stepHeading.title : '',
+      front: S && S.front ? S.front.root : '',
+      control: c ? this.controlSig(S, c) : null,
+      keys: new Set(S ? S.controls.filter((x) => x.hit === 'ok' || x.hit === 'partly').map((x) => x.key) : []),
+      sig: S ? this.signature(S) : '',
+      bars: new Map([...this.bars].map(([k, b]) => [k, b.value])),
+      barMoving: this.lastBarMove != null && this.t() - this.lastBarMove < 1.5,
+      focus: S && S.focus ? S.focus.key : '',
+      stage: this.stage ? this.stage.n : null,
+      changes: this.changes.length,
+      lastChange: this.lastChange,
+    };
+  }
+  effectOf(a, desc, base, S, look) {
+    const c = desc.control;
+    if (desc.any) {
+      // scrolling, strokes over the picture, taps on the picture: any visible change is what was asked for
+      const moved = this.lastChange > base.lastChange + 0.001 || this.signature(S) !== base.sig || [...this.bars].some(([k, b]) => base.bars.get(k) !== b.value);
+      return moved ? 'something on screen changed' : null;
     }
+    const head = S.stepHeading ? S.stepHeading.n + '|' + S.stepHeading.title : '';
+    if (head !== base.step) return 'the step changed';
+    if ((S.front ? S.front.root : '') !== base.front) return S.front ? 'a window came to the front' : 'the window went away';
+    if (c) {
+      const now = this.controlSig(S, c);
+      if (now !== base.control) return now === 'gone' ? 'the control went away' : 'the control itself changed';
+    }
+    if (a.input === 'keyboard' && (S.focus ? S.focus.key : '') !== base.focus) return 'keyboard focus moved';
+    if ((this.stage ? this.stage.n : null) !== base.stage) return 'a new task began';
+    for (const l of this.narr.values()) {
+      if (l.after && l.after.n === a.n && l.start != null) return 'speech started';
+      if (l.cut && l.end != null && l.end >= a.t - 0.05 && l.end <= a.done + 0.6) return 'the voice stopped';
+    }
+    const region = c && c.region ? c.region.name : null,
+      inTask = base.stage != null || this.stage != null;
+    for (const e of this.changes.slice(base.changes)) {
+      if (e.t < a.t - 0.02) continue;
+      if (e.kind === 'label') {
+        if (c && e.key === c.key) return 'the control itself changed';
+        if (inTask) return 'a button of the task changed';
+        continue;
+      }
+      if (region && e.region === region) return `text changed in the same panel (${q(region)})`;
+      // in a task of “Your turn” the text moves on only when the guest does something
+      if (inTask) return 'the text of the task changed';
+      if (e.kind === 'text' && !e.withLive && e.t <= a.done + a.slack) return 'other text changed in the moment of the press';
+    }
+    // controls that came or went in the moment of the press (a panel that opened elsewhere)
+    if (look === 0 || this.t() <= a.done + a.slack) {
+      const now = new Set(S.controls.filter((x) => x.hit === 'ok' || x.hit === 'partly').map((x) => x.key));
+      if (now.size !== base.keys.size || [...now].some((k) => !base.keys.has(k))) return 'controls came or went in the moment of the press';
+    }
+    // a bar that jumped (back, or forward faster than a running step fills it), or that began to move in a task
+    const dt = Math.max(0.2, this.t() - a.t);
+    for (const [k, b] of this.bars) {
+      const v0 = base.bars.get(k);
+      if (v0 == null) continue;
+      if (b.value < v0 - 0.02 || (b.value - v0 > 0.04 && (b.value - v0) / dt > 0.2)) return 'a progress bar jumped';
+      if (inTask && !base.barMoving && Math.abs(b.value - v0) > 0.005) return 'a bar began to move';
+    }
+    return null;
+  }
+  // is the place I am about to press still on the control, and can I still see the control there?
+  async aimAt(c, at) {
+    let r;
+    try {
+      r = await this.page.evaluate(([k, x, y]) => window.__vp.aim(k, x, y), [c.key, at[0], at[1]]);
+    } catch (e) {
+      return { state: 'same', at };
+    }
+    if (!r || r.gone) return { state: 'lost', why: 'it was no longer there' };
+    if (r.disabled) return { state: 'lost', why: 'it had been greyed out' };
+    if (r.ok) return { state: 'same', at };
+    if (r.point && (r.hit === 'ok' || r.hit === 'partly')) return { state: 'moved', at: r.point };
+    return { state: 'lost', why: r.hit === 'covered' ? 'something had come to lie over it' : 'it had moved out of view' };
+  }
+  // do something, then watch whether it had an effect (if not: a dead click). `fn(a)` makes the real input at a.at.
+  async act(desc, fn) {
+    const n = this.log.actions.length + 1,
+      c = desc.control,
+      name = desc.label || '',
+      reason = desc.shotReason || `just before I ${desc.verb} ${name ? q(name) : ''}`.trim();
+    let at = desc.at ? desc.at.slice() : null;
+    const picture = () => this.shot(reason, { kind: 'action', mark: at ? { x: at[0], y: at[1] } : null, path: desc.path, force: true });
+    let shot = await picture();
+    const a = { n, t: round(this.t(), 2), step: this.step.n, input: desc.input || this.persona.input, verb: desc.verb, label: name, name: c ? c.name : undefined, why: desc.why || '', at, shot: shot ? shot.n : null, expect: desc.expect !== false, opens: !!(c && c.opens) || undefined };
     if (desc.polite && this.persona.next.waitForSpeech && !this.fast) {
       // a line that began while the screenshot was being taken is heard out as well
       const S0 = await this.look({ noShot: true });
       if (S0.speaking) {
         await this.waitFor((s) => !s.speaking, 45);
-        a.t = round(this.t(), 2);
         a.waitedForSpeech = true;
       }
     }
-    // what the screen looks like just before the input: anything that differs afterwards is a visible effect
-    const before = this.S ? this.signature(this.S) : '',
-      barsBefore = JSON.stringify([...this.bars.values()].map((b) => b.value)),
-      changeBefore = this.lastChange;
-    await fn();
+    // The screenshot took a moment (about a second on a slow machine) and the layout may have moved meanwhile: measure
+    // the control again. If the place is no longer on it, aim again (with a new picture); if it cannot be pressed any
+    // more, say so and press nothing.
+    if (desc.aim && c && at) {
+      for (let tries = 0; tries < 3; tries++) {
+        const m = await this.aimAt(c, at);
+        if (m.state === 'same') break;
+        if (m.state === 'lost') {
+          this.note('moved', { what: `I aimed at ${q(name)} but ${m.why} before I could press it; I pressed nothing`, label: name, shot: a.shot });
+          return { n: 0, changed: false, gone: true, moved: true };
+        }
+        const far = Math.round(Math.hypot(m.at[0] - at[0], m.at[1] - at[1]));
+        a.reaimed = (a.reaimed || 0) + 1;
+        at = a.at = m.at;
+        if (tries === 0) {
+          this.note('re-aimed', { what: `${q(name)} had moved ${far} px while I was getting ready, so I aimed again`, label: name });
+          shot = await picture();
+          if (shot) a.shot = shot.n;
+        } else a.ringOff = far; // pressed where it is now; the ring in the picture is this many px away
+      }
+    }
+    a.t = round(this.t(), 2);
+    this.log.actions.push(a);
+    this.lastAction = a;
+    this.note('action', { n, what: `I ${desc.verb} ${name ? q(name) : ''}`.trim(), why: desc.why, shot: a.shot });
+    if (c) {
+      const s = this.log.seenControls[c.kind + ':' + c.name];
+      if (s) s.used++;
+    }
+    const base = this.effectBase(c);
+    await fn(a);
     a.done = round(this.t(), 2);
-    // how long to watch for an effect: 1.8 s, or longer when this machine holds the page up for longer than that
-    const held = ((this.log.frames[this.log.frames.length - 1] || {}).maxGapMs || 0) / 1000;
+    // how long to watch for an effect: 1.8 s (1.2 s in a quick run), or longer when this machine holds the page up for
+    // longer than that
+    const held = Math.max(this.gapMax, (this.log.frames[this.log.frames.length - 1] || {}).maxGapMs || 0) / 1000;
     const wait = desc.wait == null ? Math.max(this.fast ? 1.2 : 1.8, Math.min(5, held * 2.5)) : desc.wait;
-    let changed = false,
-      S = null;
+    a.waited = round(wait, 1);
+    // "in the moment of the press": half a second, plus the time this machine was holding the page up just then
+    a.slack = round(0.5 + Math.min(1.5, held), 2);
+    let tie = null,
+      S = null,
+      looks = 0;
     const until = this.t() + wait;
     a.pending = true;
     do {
       await sleep(120);
       S = await this.look({ noShot: true });
-      changed = this.lastChange > changeBefore + 0.001 || this.signature(S) !== before || JSON.stringify([...this.bars.values()].map((b) => b.value)) !== barsBefore;
-    } while (!changed && this.t() < until);
+      tie = this.effectOf(a, desc, base, S, looks++);
+    } while (!tie && this.t() < until);
     a.pending = false;
     a.effectAt = round(this.t(), 2);
-    a.changed = changed;
-    if (!changed && a.expect) {
+    a.changed = !!tie;
+    if (tie) a.effect = tie;
+    if (!tie && a.expect) {
       a.dead = true;
-      this.note('dead', { n, what: `nothing I could see changed after I ${desc.verb} ${desc.label ? q(desc.label) : ''}`.trim(), shot: a.shot });
+      this.note('dead', { n, what: `nothing that I could tie to it happened within ${a.waited} s after I ${desc.verb} ${name ? q(name) : ''}`.trim(), shot: a.shot });
     }
     return a;
   }
@@ -588,10 +769,11 @@ class Participant {
     c = await this.afterSpeech(c);
     if (!c) return { n: 0, changed: false, gone: true };
     const at = c.point || [Math.round(c.rect.x + c.rect.width / 2), Math.round(c.rect.y + c.rect.height / 2)];
-    return this.act(Object.assign({ verb: input === 'touch' ? 'tapped' : 'clicked', label: c.name || 'an unnamed ' + c.kind, why, at, control: c, polite: true }, extra), async () => {
-      if (input === 'touch') await this.page.touchscreen.tap(at[0], at[1]);
+    return this.act(Object.assign({ verb: input === 'touch' ? 'tapped' : 'clicked', label: label(c), why, at, control: c, polite: true, aim: true }, extra), async (a) => {
+      const [x, y] = a.at;
+      if (input === 'touch') await this.page.touchscreen.tap(x, y);
       else {
-        await this.moveTo(at[0], at[1]);
+        await this.moveTo(x, y);
         await this.page.mouse.down();
         await sleep(40);
         await this.page.mouse.up();
@@ -603,7 +785,7 @@ class Participant {
     if (!this.persona.next.waitForSpeech || this.fast) return c;
     let S = await this.look({ noShot: true });
     if (S.speaking) {
-      this.note('waited', { what: `a line began to be spoken just as I was about to press ${q(c.name)}, so I let it finish first` });
+      this.note('waited', { what: `a line began to be spoken just as I was about to press ${q(label(c))}, so I let it finish first` });
       S = (await this.waitFor((s) => !s.speaking, 45)) || this.S;
     }
     const now = this.S.controls.find((x) => x.key === c.key) || this.S.controls.find((x) => x.name === c.name && x.kind === c.kind);
@@ -649,21 +831,30 @@ class Participant {
   async useByKeyboard(c, why, extra = {}) {
     const reach = await this.focusByTab(c);
     if (!reach.ok) {
-      this.note('unreachable', { what: `I pressed Tab ${reach.presses} times and never reached ${q(c.name)}`, label: c.name, kind: c.kind, path: reach.path.slice(-12) });
-      (this.log.keyboardUnreachable = this.log.keyboardUnreachable || []).push({ name: c.name, kind: c.kind, t: round(this.t(), 2), step: this.step.n, presses: reach.presses, needed: !!extra.needed });
-      await this.shot(`I could not reach ${q(c.name)} with the Tab key`, { kind: 'stuck', force: true, box: c.rect });
+      this.note('unreachable', { what: `I pressed Tab ${reach.presses} times and never reached ${q(label(c))}`, label: c.name, kind: c.kind, path: reach.path.slice(-12) });
+      (this.log.keyboardUnreachable = this.log.keyboardUnreachable || []).push({ name: label(c), kind: c.kind, t: round(this.t(), 2), step: this.step.n, presses: reach.presses, needed: !!extra.needed });
+      await this.shot(`I could not reach ${q(label(c))} with the Tab key`, { kind: 'stuck', force: true, box: c.rect });
       return { n: 0, changed: false, unreachable: true };
     }
     const S = this.S,
       f = S.focus,
       at = [Math.round(f.rect.x + f.rect.width / 2), Math.round(f.rect.y + f.rect.height / 2)],
       key = c.kind === 'checkbox' || c.kind === 'radio' ? 'Space' : 'Enter';
-    return this.act(Object.assign({ verb: `pressed ${key} on`, label: c.name || 'an unnamed ' + c.kind, why: why + (reach.presses ? ` (after ${reach.presses} Tab presses)` : ''), at, control: c, input: 'keyboard', polite: true }, extra), async () => {
+    return this.act(Object.assign({ verb: `pressed ${key} on`, label: label(c), why: why + (reach.presses ? ` (after ${reach.presses} Tab presses)` : ''), at, control: c, input: 'keyboard', polite: true }, extra), async (a) => {
+      // the picture took a moment: is keyboard focus still on the control? If not, go to it once more
+      let on = null;
+      try {
+        on = await this.page.evaluate((k) => window.__vp.aim(k, -1, -1), c.key);
+      } catch (e) {}
+      if (on && !on.gone && !on.focused) {
+        a.refocused = true;
+        await this.focusByTab(c, 40);
+      }
       await this.page.keyboard.press(key);
     });
   }
   async pressKey(key, why, extra = {}) {
-    return this.act(Object.assign({ verb: 'pressed the key', label: key, why, input: 'keyboard' }, extra), async () => {
+    return this.act(Object.assign({ verb: 'pressed the key', label: key, why, input: 'keyboard', any: true }, extra), async () => {
       await this.page.keyboard.press(key);
     });
   }
@@ -764,4 +955,4 @@ class Participant {
   }
 }
 
-module.exports = { Participant, sleep, countWords, countJa, isJapanese, esc, round, q, STEP_RE, RESTART_RE };
+module.exports = { Participant, sleep, countWords, countJa, isJapanese, esc, round, q, short, label, STEP_RE, RESTART_RE };

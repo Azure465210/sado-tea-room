@@ -281,7 +281,7 @@ function textContrast(img, rect) {
 }
 
 // centre of the largest group of pixels for which test(r, g, b) is true, searched on a coarse grid; null when too few match
-function findColour(img, test, region, step = 2) {
+function findColour(img, test, region, step = 2, allow = null) {
   const x0 = Math.max(0, Math.round(region ? region.x : 0)),
     y0 = Math.max(0, Math.round(region ? region.y : 0)),
     x1 = Math.min(img.width, Math.round(region ? region.x + region.width : img.width)),
@@ -293,7 +293,8 @@ function findColour(img, test, region, step = 2) {
   for (let gy = 0; gy < gh; gy++)
     for (let gx = 0; gx < gw; gx++) {
       const o = ((y0 + gy * step) * img.width + x0 + gx * step) * 4;
-      if (test(img.data[o], img.data[o + 1], img.data[o + 2])) {
+      // `allow` leaves out parts of the picture (those that lie under a panel)
+      if (test(img.data[o], img.data[o + 1], img.data[o + 2]) && (!allow || allow(x0 + gx * step, y0 + gy * step))) {
         mask[gy * gw + gx] = 1;
         any++;
       }
@@ -329,7 +330,7 @@ function findColour(img, test, region, step = 2) {
       if (y > 0 && mask[j - gw] === 1) (mask[j - gw] = 2), stack.push(j - gw);
       if (y < gh - 1 && mask[j + gw] === 1) (mask[j + gw] = 2), stack.push(j + gw);
     }
-    if (!best || n > best.n) best = { n, x: x0 + (sx / n) * step, y: y0 + (sy / n) * step, width: (maxX - minX + 1) * step, height: (maxY - minY + 1) * step };
+    if (!best || n > best.n) best = { n, x: x0 + (sx / n) * step, y: y0 + (sy / n) * step, left: x0 + minX * step, top: y0 + minY * step, width: (maxX - minX + 1) * step, height: (maxY - minY + 1) * step };
   }
   return best && best.n >= 12 ? best : null;
 }

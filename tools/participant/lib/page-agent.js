@@ -12,7 +12,10 @@
 //     skipped (render targets are still drawn). It calls nothing but the callback the page gave to requestAnimationFrame.
 //   - a browser voice: headless Chromium has no speech voices. When asked to, a stand-in speechSynthesis speaks silently
 //     for as long as a real voice would need (a nominal rate), so the timing of browser-voice narration is plausible.
-// It never calls the page's functions and never changes the page's elements. window.__sado is read only in truth().
+// It never changes the page's elements and never calls a function of the page to act or to decide. The one exception is
+// truth(): where the page has the debug hook window.__sado, three of its read-outs are called (teacher(), dbg(), body())
+// and the world matrices of the scene are brought up to date, to log where the hands and utensils are. Those values go
+// into the log only.
 module.exports = function pageAgent(cfg) {
   if (window.top !== window || window.__vp) return;
   const VP = (window.__vp = { cfg });
@@ -586,12 +589,23 @@ module.exports = function pageAgent(cfg) {
   };
 
   // ------------------------------------------------------------------ what is on screen
-  const ids = new WeakMap();
+  const ids = new WeakMap(),
+    byKey = new Map(); // key -> element (weakly), so that one control can be measured again just before it is pressed
   let idN = 0;
   const key = (el) => {
     let k = ids.get(el);
-    if (!k) ids.set(el, (k = 'e' + ++idN));
+    if (!k) {
+      ids.set(el, (k = 'e' + ++idN));
+      try {
+        byKey.set(k, new WeakRef(el));
+      } catch (e) {}
+    }
     return k;
+  };
+  const elOf = (k) => {
+    const r = byKey.get(k),
+      el = r && r.deref();
+    return el && el.isConnected ? el : null;
   };
   const clean = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
   const rectOf = (r) => ({ x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 });
@@ -643,7 +657,10 @@ module.exports = function pageAgent(cfg) {
   // a short description of an element in the learner's words: its label or its text, never an id
   function describe(el) {
     if (!el) return 'nothing';
-    if (el.tagName === 'CANVAS') return 'the 3D picture';
+    if (el.tagName === 'CANVAS') {
+      const r = el.getBoundingClientRect();
+      if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.4) return 'the 3D picture';
+    }
     let e = el;
     for (let i = 0; i < 4 && e && e !== document.body; i++, e = e.parentElement) {
       const lab = e.getAttribute && (e.getAttribute('aria-label') || '');
@@ -716,6 +733,29 @@ module.exports = function pageAgent(cfg) {
     if (!n && el.tagName === 'INPUT' && /^(button|submit|reset)$/.test(el.type)) n = el.value;
     return clean(n).slice(0, 140);
   }
+  // the words a sighted learner sees on a control (its own text, or the text of the label it sits in); '' for a picture
+  function shownLabel(el) {
+    let t = '';
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) {
+      const l = el.closest('label') || (el.labels && el.labels[0]);
+      if (l) t = l.innerText || '';
+      if (!t && el.tagName === 'INPUT' && /^(button|submit|reset)$/.test(el.type)) t = el.value;
+      if (el.tagName === 'SELECT' && t) for (const o of el.options) t = t.replace(o.textContent, ' ');
+    } else t = el.innerText || '';
+    return clean(t).slice(0, 140);
+  }
+  // does following this link leave the lesson: another site, or a new tab?
+  function leavesBy(el) {
+    if (el.tagName !== 'A' || !el.getAttribute('href')) return undefined;
+    const why = [];
+    try {
+      const u = new URL(el.href, location.href);
+      if (/^https?:$/.test(u.protocol) && u.host !== location.host) why.push('it goes to another site (' + u.host + ')');
+      else if (/^(mailto|tel):$/.test(u.protocol)) why.push('it opens another program');
+    } catch (e) {}
+    if (/^_blank$/i.test(el.getAttribute('target') || '')) why.push('it opens a new tab');
+    return why.length ? why.join(' and ') : undefined;
+  }
   function controlKind(el) {
     const role = el.getAttribute('role'),
       tag = el.tagName;
@@ -773,15 +813,34 @@ module.exports = function pageAgent(cfg) {
       min = Math.min(bg[0], bg[1], bg[2]),
       filled = bg[3] > 0.5 && max - min > 40,
       disabled = !!(el.disabled || el.getAttribute('aria-disabled') === 'true' || el.closest('[inert]') || (el.closest('fieldset[disabled]') && true));
+    // what a finger can use: a tick box or radio button together with the label it sits in
+    let tap = r;
+    if (shown === el && el.tagName === 'INPUT' && /^(checkbox|radio)$/.test(el.type)) {
+      const lab = el.closest('label') || (el.labels && el.labels[0]),
+        lb = lab && visibleBox(lab);
+      if (lb) {
+        const a = lb.r;
+        tap = { left: Math.min(r.left, a.left), top: Math.min(r.top, a.top), right: Math.max(r.right, a.right), bottom: Math.max(r.bottom, a.bottom) };
+        tap.width = tap.right - tap.left;
+        tap.height = tap.bottom - tap.top;
+      }
+    }
     const out = {
       key: key(el),
       name: controlName(el),
+      shown: shownLabel(el),
       kind: controlKind(el),
       rect: rectOf(r),
+      tap: tap === r ? undefined : { width: Math.round(tap.width * 10) / 10, height: Math.round(tap.height * 10) / 10 },
+      leaves: leavesBy(el),
+      // a button that says it opens or closes something else (a panel, a menu, a window) rather than doing a task
+      opens: el.getAttribute('aria-expanded') != null || !!el.getAttribute('aria-haspopup') || !!el.getAttribute('aria-controls') || undefined,
+      popup: el.getAttribute('aria-haspopup') || undefined,
       hit: 'ok',
       disabled,
       fontPx: parseFloat(cs.fontSize),
       filled,
+      bg: [Math.round(bg[0]), Math.round(bg[1]), Math.round(bg[2]), Math.round(bg[3] * 100) / 100],
       animated: cs.animationName && cs.animationName !== 'none',
       prominence: Math.round(r.width * r.height * (filled ? 2 : 1) * (cs.animationName && cs.animationName !== 'none' ? 1.5 : 1)),
       region: regionOf(el),
@@ -884,13 +943,86 @@ module.exports = function pageAgent(cfg) {
     }
     return blocks;
   }
+  // the part of the screen in which an element can show: the screen itself, cut down by every ancestor that clips or scrolls
+  let clipCache = null; // per sample: blocks with the same parent share one answer
+  function clipOf(el) {
+    const parent = el.parentElement;
+    if (clipCache && clipCache.has(parent)) return clipCache.get(parent);
+    const c = { left: 0, top: 0, right: innerWidth, bottom: innerHeight, box: null };
+    if (clipCache) clipCache.set(parent, c);
+    for (let e = el.parentElement; e && e !== document.documentElement; e = e.parentElement) {
+      const cs = getComputedStyle(e),
+        cx = cs.overflowX !== 'visible',
+        cy = cs.overflowY !== 'visible';
+      if (!cx && !cy) continue;
+      const r = e.getBoundingClientRect();
+      if (cx) (c.left = Math.max(c.left, r.left + e.clientLeft)), (c.right = Math.min(c.right, r.left + e.clientLeft + e.clientWidth));
+      if (cy) {
+        const top = r.top + e.clientTop,
+          bottom = top + e.clientHeight;
+        // the innermost box that cuts the text off below or above, and whether it scrolls
+        if (!c.box && (bottom < c.bottom || top > c.top)) c.box = { el: e, scrolls: /auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 2, height: Math.round(e.clientHeight), left: r.left, right: r.right, top, bottom };
+        c.top = Math.max(c.top, top);
+        c.bottom = Math.min(c.bottom, bottom);
+      }
+    }
+    return c;
+  }
+  // which words of a block lie inside its clip box: the words a learner can see, and how many lines are cut off
+  function visibleWords(el, clip) {
+    const shown = [],
+      hidden = new Set(),
+      lines = new Set(),
+      rg = document.createRange(),
+      w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let hiddenWords = 0,
+      below = 0;
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const re = /\S+/g;
+      let m;
+      while ((m = re.exec(n.nodeValue))) {
+        // (a long run of characters without spaces, as in Japanese, is taken in pieces of eight)
+        for (let i = 0; i < m[0].length; i += 8) {
+          const a = m.index + i,
+            b = Math.min(m.index + m[0].length, a + 8);
+          rg.setStart(n, a);
+          rg.setEnd(n, b);
+          const q = rg.getClientRects()[0];
+          if (!q || q.height < 1) continue;
+          const cy = q.top + q.height / 2,
+            cx = q.left + Math.min(q.width / 2, 6),
+            line = Math.round(q.top / 3);
+          lines.add(line);
+          if (cy > clip.top && cy < clip.bottom && cx > clip.left - 1 && cx < clip.right + 1) shown.push(n.nodeValue.slice(a, b) + (b === m.index + m[0].length ? ' ' : ''));
+          else {
+            hiddenWords++;
+            hidden.add(line);
+            if (cy >= clip.bottom) below = Math.max(below, q.bottom - clip.bottom);
+          }
+        }
+      }
+    }
+    return { text: clean(shown.join('')), hiddenWords, hiddenLines: hidden.size, lines: lines.size, below: Math.round(below) };
+  }
   function textInfo(el) {
     const box = visibleBox(el);
     if (!box) return null;
     const { r, cs } = box;
     if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) return null;
-    const text = clean(el.innerText);
+    let text = clean(el.innerText);
     if (!text) return null;
+    // cut off above or below by a box that clips or scrolls: only the lines inside that box can be read
+    let cut;
+    const clip = clipOf(el);
+    if (clip.box && (r.bottom > clip.bottom + 3 || r.top < clip.top - 3)) {
+      const v = visibleWords(el, clip);
+      if (v.hiddenWords > 0) {
+        const b = clip.box;
+        cut = { hiddenLines: v.hiddenLines, lines: v.lines, hiddenWords: v.hiddenWords, boxHeight: b.height, scrolls: b.scrolls, below: v.below, full: text.length, at: [Math.round((Math.max(0, b.left) + Math.min(innerWidth, b.right)) / 2), Math.round((Math.max(0, b.top) + Math.min(innerHeight, b.bottom)) / 2)], box: key(b.el) };
+        text = v.text;
+        if (!text) return null; // none of it is inside the box
+      }
+    }
     const y = r.top + Math.min(r.height / 2, 12),
       pts = [
         [r.left + r.width / 2, r.top + r.height / 2],
@@ -922,6 +1054,8 @@ module.exports = function pageAgent(cfg) {
       inDialog: !!el.closest('[role=dialog], [role=alertdialog], dialog, [aria-modal=true]'),
       // text cut off by its own box (an ellipsis or a clipped line)
       clipped: (cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 2) || undefined,
+      // text cut off above or below by a box that clips or scrolls (only the visible words are in `text`)
+      cut,
       offscreen: r.left < -2 || r.right > innerWidth + 2 || undefined,
     };
     out.root = rootOf(el);
@@ -968,10 +1102,12 @@ module.exports = function pageAgent(cfg) {
     const t0 = realNow(),
       t = now(),
       cur = new Map();
+    clipCache = new Map();
     for (const el of textBlocks()) {
       const info = textInfo(el);
       if (info && info.seen) cur.set(info.key, info);
     }
+    clipCache = null;
     for (const [k, info] of cur) {
       const old = R.last.get(k);
       if (!old) R.events.push(Object.assign({ t, ev: 'appear' }, info));
@@ -1129,28 +1265,21 @@ module.exports = function pageAgent(cfg) {
       out.focus = { key: key(ae), name: controlName(ae), kind: controlKind(ae), tag: ae.tagName.toLowerCase(), focusVisible: fv, marks, sig: lookSig(ae), rect: rectOf(ae.getBoundingClientRect()) };
     }
     // the 3D picture: where it is, and which parts of it nothing covers
-    const cv = Array.from(document.querySelectorAll('canvas'))
-      .map((c) => ({ c, b: visibleBox(c) }))
-      .filter((x) => x.b && x.b.r.width > innerWidth * 0.5 && x.b.r.height > innerHeight * 0.4)
-      .sort((a, b) => b.b.r.width * b.b.r.height - a.b.r.width * a.b.r.height)[0];
-    if (cv) {
-      // free: nothing is drawn over the picture there; blocked: free to the eye, but a click or touch there would land on
-      // another (invisible) element and never reach the picture
-      const r = cv.b.r,
-        free = [],
-        blocked = [],
-        nx = 16,
-        ny = 12;
-      for (let j = 0; j < ny; j++)
-        for (let i = 0; i < nx; i++) {
-          const x = r.left + ((i + 0.5) / nx) * r.width,
-            y = r.top + ((j + 0.5) / ny) * r.height;
-          if (solidAt(x, y) !== cv.c) continue;
-          free.push([Math.round(x), Math.round(y)]);
-          if (document.elementFromPoint(x, y) !== cv.c) blocked.push([Math.round(x), Math.round(y)]);
-        }
-      out.picture = { rect: rectOf(r), free, blocked, cells: nx * ny, label: cv.c.getAttribute('aria-label') || '' };
-    }
+    const pic = VP.picture();
+    if (pic) out.picture = pic;
+    // moving pictures in view: a video, or a frame that could hold one
+    out.media = Array.from(document.querySelectorAll('video, iframe, embed, object'))
+      .map((m) => {
+        const b = visibleBox(m);
+        if (!b || b.r.width < 40 || b.r.height < 30) return null;
+        const cx = b.r.left + b.r.width / 2,
+          cy = b.r.top + b.r.height / 2;
+        if (!related(topAt(cx, cy), m)) return null;
+        const o = { key: key(m), kind: m.tagName === 'VIDEO' ? 'video' : 'frame', rect: rectOf(b.r), root: rootOf(m), point: [Math.round(cx), Math.round(cy)] };
+        if (m.tagName === 'VIDEO') Object.assign(o, { seconds: isFinite(m.duration) ? Math.round(m.duration * 10) / 10 : null, at: Math.round(m.currentTime * 10) / 10, paused: m.paused, ended: m.ended, ready: m.readyState, failed: !!m.error || m.networkState === 3, hasControls: m.controls, source: !!(m.currentSrc || m.getAttribute('src')) });
+        return o;
+      })
+      .filter(Boolean);
     out.speaking = speakingNow();
     out.events = R.events.splice(0);
     out.lines = A.lines.filter((l) => !A.sent.has(l.id + ':' + l.rev)).map((l) => {
@@ -1171,14 +1300,62 @@ module.exports = function pageAgent(cfg) {
     }
     return out;
   };
+  // the 3D picture is the large canvas; a small canvas inside a card (a close-up, a flip-book) is not it
+  function mainPicture() {
+    return (
+      Array.from(document.querySelectorAll('canvas'))
+        .map((c) => ({ c, b: visibleBox(c) }))
+        .filter((x) => x.b && x.b.r.width > innerWidth * 0.5 && x.b.r.height > innerHeight * 0.4)
+        .sort((a, b) => b.b.r.width * b.b.r.height - a.b.r.width * a.b.r.height)[0] || null
+    );
+  }
+  // where the 3D picture is and which parts of it nothing covers, in a grid of 16 by 12 cells.
+  // free: nothing is drawn over the picture there; blocked: free to the eye, but a click or touch there would land on
+  // another (invisible) element and never reach the picture
+  VP.picture = function () {
+    const cv = mainPicture();
+    if (!cv) return null;
+    const r = cv.b.r,
+      free = [],
+      blocked = [],
+      nx = 16,
+      ny = 12;
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const x = r.left + ((i + 0.5) / nx) * r.width,
+          y = r.top + ((j + 0.5) / ny) * r.height;
+        if (solidAt(x, y) !== cv.c) continue;
+        free.push([Math.round(x), Math.round(y)]);
+        if (document.elementFromPoint(x, y) !== cv.c) blocked.push([Math.round(x), Math.round(y)]);
+      }
+    return { rect: rectOf(r), free, blocked, cells: nx * ny, nx, ny, label: cv.c.getAttribute('aria-label') || '' };
+  };
   // what is at one point of the screen: what the eye sees there, and what a click or touch there would reach
   VP.at = function (x, y) {
-    const top = solidAt(x, y),
+    const main = mainPicture(),
+      top = solidAt(x, y),
       hit = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : null,
-      isPicture = (el) => !!el && el.tagName === 'CANVAS';
+      isPicture = (el) => !!el && !!main && el === main.c;
     let hitText = '';
     if (hit && !isPicture(hit)) hitText = clean(hit.innerText || '').slice(0, 90);
     return { sees: describe(top), seesPicture: isPicture(top), reaches: describe(hit), reachesPicture: isPicture(hit), reachesText: hitText };
+  };
+  // one control measured again just before it is pressed: is the place I aim at still on it, and can I still see it there?
+  VP.aim = function (k, x, y) {
+    const el = elOf(k);
+    if (!el) return { gone: true };
+    const info = controlInfo(el);
+    if (!info) return { gone: true };
+    let shown = el;
+    if (!visibleBox(el) && el.tagName === 'INPUT') shown = el.closest('label') || (el.labels && el.labels[0]) || el;
+    const r = info.rect,
+      inside = x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height,
+      top = inside ? topAt(x, y) : null,
+      sees = inside && (related(top, shown) || related(top, el));
+    return { ok: !!sees, rect: r, point: info.point || null, hit: info.hit, disabled: info.disabled, name: info.name, focused: document.activeElement === el };
+  };
+  VP.atMany = function (points) {
+    return points.map(([x, y]) => VP.at(x, y));
   };
   // the bytes of recorded clips not yet handed over (base64), for loudness and bitrate measurements outside the page
   VP.takeClips = function (max) {

@@ -1,7 +1,9 @@
-// Two documents from one run's log:
+// Three documents from one run's log:
 //   packet(): the visit told in the first person, in order, with its screenshots. It is ALL a persona reader will know,
 //             so it holds only what a learner could see or what was measured, in plain words: no source code knowledge,
-//             no element names, no file paths, nothing that says which version of the lesson this was.
+//             no element names, no file paths, nothing that says which version of the lesson this was, and no verdicts:
+//             measured facts are given without the lines they are judged against.
+//   sheet():  the automatic findings with their lines, for a reader AFTER they have answered.
 //   html():   one self-contained page for this run: findings, stages, captions, sound, time line and every screenshot.
 const { readNeed, readableOf } = require('./findings.js');
 const { REFERENCE_LUFS } = require('./audio-facts.js');
@@ -124,7 +126,7 @@ function narrative(log, persona) {
     if (companions.has(x.text)) continue; // told with its caption
     if (windows.some((w) => Math.abs(w.t - x.from) < 4 && w.text.includes(x.text.slice(0, 200)))) continue; // told with its window
     if (/^step\s*\d+\s*[·•:.\-–—]/i.test(x.text)) continue; // the section's own heading
-    if ((log.answers || []).some((a) => a.answer === x.text || a.answer.split(' / ').includes(x.text))) continue;
+    if ((log.answers || []).some((a) => a.answer === x.text || a.answer.split(/ \/ | … /).includes(x.text) || a.answer.includes(x.text))) continue;
     if (x.region && /close-?up/i.test(x.region)) continue; // told with its panel
     E.push({ t: x.from, step: x.step, kind: 'text', text: `${x.region ? `In the panel ${q(x.region)} I` : 'I'} saw the words ${q(x.text.length > 260 ? x.text.slice(0, 259) + '…' : x.text)}${x.fontPx < 12 ? ` (small: ${x.fontPx} px)` : ''}${x.to != null && x.seconds < 3 && x.endedBy !== 'me' ? `, for only ${round(x.seconds)} s` : ''}.`, priority: 3, fold: true });
   }
@@ -135,11 +137,25 @@ function narrative(log, persona) {
         E.push(Object.assign(base, { n: e.n, title: e.title, text: '' }));
         break;
       case 'window':
-        E.push(Object.assign(base, { text: `A window was in front of everything, headed ${q(e.heading)}. It read: ${q(e.text)}. What I could press there: ${e.controls.map(q).join(', ')}.`, shot: (shots.find((s) => s.kind === 'window' && s.t >= e.t - 0.1) || {}).n, priority: 1 }));
+        E.push(Object.assign(base, { text: `A window was in front of everything, headed ${q(e.heading)}${e.openedBy ? ` (it came up when I pressed ${q(e.openedBy)})` : ''}. It read: ${q(e.text)}. What I could press there: ${e.controls.map(q).join(', ') || 'nothing'}.${(e.links || []).length ? ` It also held ${e.links.length > 1 ? 'links that leave' : 'a link that leaves'} the lesson (${e.links.map(q).join(', ')}), which I do not follow.` : ''}`, shot: (shots.find((s) => s.kind === 'window' && s.t >= e.t - 0.1) || {}).n, priority: 1 }));
         break;
       case 'same-label-behind':
         E.push(Object.assign(base, { text: `Behind the window I could still see ${e.names.map((n) => 'another ' + q(n)).join(' and ')}, dimmed. Only the one on the window does anything.` }));
         break;
+      case 'demonstration':
+      case 'view-already':
+      case 'video-failed':
+      case 'answer-cut':
+      case 'answer-rest':
+      case 'task-blocked':
+      case 'moved':
+        E.push(Object.assign(base, { text: e.what.charAt(0).toUpperCase() + e.what.slice(1) + '.', priority: 1 }));
+        break;
+      case 'outside-link':
+        E.push(Object.assign(base, { text: `I saw ${e.what}. I stay in the lesson, so I did not press it.` }));
+        break;
+      case 'no-video': // (said by the 'demonstration' entry beside it)
+      case 're-aimed':
       case 'seen':
       case 'waited':
       case 'out-of-view':
@@ -157,7 +173,7 @@ function narrative(log, persona) {
         const a = actions.get(e.n) || {};
         const after = lines.filter((l) => l.after && l.after.n === e.n && !(log.answers || []).some((x) => Math.abs(x.t - (l.start || 0)) < 3 && /\?$/.test(a.label || '')));
         let s = `I ${a.verb} ${a.label ? q(a.label) : ''}`.trim() + (a.why ? `, because ${a.why}` : '') + '.';
-        if (a.dead) s += ' Nothing that I could see changed.';
+        if (a.dead) s += ` Nothing happened that I could tie to it (I watched for ${a.waited == null ? 1.8 : a.waited} s).`;
         if (a.unreachable) s += ' I could not reach it.';
         if (after.length && !/\?$/.test(a.label || '')) s += ' ' + speechFacts(after).replace(' with the caption', '').replace(/ \d+(\.\d+)? s after the caption/, '');
         E.push(Object.assign(base, { text: s, shot: a.shot, priority: a.dead ? 1 : 2 }));
@@ -214,6 +230,58 @@ function narrative(log, persona) {
   return E;
 }
 
+// ---- measured facts in plain words, without the lines they are judged against
+function facts(log, persona, findings) {
+  const out = [],
+    S = findings.summary,
+    texts = Object.entries(log.seenTexts || {}).map(([text, v]) => Object.assign({ text }, v)),
+    cut = (s, n = 60) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+  // text sizes
+  const sized = texts.filter((x) => x.fontPx && x.text.replace(/\s/g, '').length >= 2).sort((a, b) => a.fontPx - b.fontPx);
+  if (sized.length) {
+    const sizes = [...new Set(sized.map((x) => x.fontPx))];
+    out.push(`Text sizes on screen ran from ${sizes[0]} px to ${sizes[sizes.length - 1]} px${persona.device.zoom ? ` (before my ${persona.device.zoom * 100} % zoom)` : ''}. The smallest: ${sized.slice(0, 3).map((x) => `${q(cut(x.text, 50))} at ${x.fontPx} px`).join('; ')}.`);
+  }
+  // contrast
+  const cc = (log.captions || []).filter((c) => c.contrast).map((c) => c.contrast.median).sort((a, b) => a - b);
+  if (cc.length) out.push(`The caption text against what was drawn behind it had a contrast of ${cc[0]}:1 to ${cc[cc.length - 1]}:1 (${cc.length} lines measured in the screenshots).`);
+  const other = texts.filter((x) => x.contrast && !(log.captions || []).some((c) => c.text === x.text)).sort((a, b) => a.contrast.median - b.contrast.median);
+  if (other.length) out.push(`Of the other text, the lowest contrast was ${other.slice(0, 3).map((x) => `${q(cut(x.text, 50))} at ${x.contrast.median}:1`).join('; ')}; the highest ${other[other.length - 1].contrast.median}:1.`);
+  // sizes of the controls (for a finger)
+  if (persona.device.touch) {
+    const cs = Object.values(log.seenControls || {}).filter((c) => c.usable),
+      used = cs.filter((c) => c.used > 0).sort((a, b) => Math.min(a.width, a.height) - Math.min(b.width, b.height)),
+      rest = cs.filter((c) => !c.used).sort((a, b) => Math.min(a.width, a.height) - Math.min(b.width, b.height)),
+      size = (c) => `${q(cut(c.shown || c.name, 34))} ${Math.round(c.width)} × ${Math.round(c.height)} px`;
+    if (used.length) out.push(`The things I tapped, with the size a finger has to hit (smallest first): ${used.slice(0, 12).map(size).join(', ')}${used.length > 12 ? `, and ${used.length - 12} larger ones` : ''}.`);
+    if (rest.length) out.push(`The smallest things on screen that I did not tap: ${rest.slice(0, 5).map(size).join(', ')}.`);
+  }
+  // hands and items under panels
+  const cov = S.coverage || { hands: [], items: [] };
+  for (const h of cov.hands.filter((x) => x.covered > 0)) out.push(`Step ${h.step}: in ${h.covered} of ${h.samples} one-second samples at least one of the instructor's hands lay under ${h.by}.`);
+  if (cov.hands.length && !cov.hands.some((x) => x.covered > 0)) out.push('In no step did the instructor’s hands lie under a panel in the samples taken each second.');
+  for (const i of cov.items.filter((x) => x.notVisible > 0)) out.push(`Step ${i.step}: in ${i.notVisible} of ${i.samples} one-second samples ${i.item} I was asked to use was not visible: ${i.how}.`);
+  // layout facts that are plain yes-or-no observations
+  for (const f of findings.findings.filter((x) => ['control-blocked', 'control-covered', 'control-partly-covered', 'control-off-screen', 'sideways-scroll', 'control-out-of-view', 'target-under-invisible-layer', 'text-cut-off-in-box'].includes(x.type))) out.push(`${f.detail}${f.shot ? ` *(picture ${f.shot}, if shown above)*` : ''}`);
+  if (S.reaimed) out.push(`${S.reaimed} time${S.reaimed > 1 ? 's' : ''} a control had moved between my looking at it and my pressing it, and I aimed again.`);
+  return out;
+}
+
+// ---- the automatic findings with the lines they are judged against: for a reader only AFTER they have answered
+function sheet(log, persona, findings) {
+  const L = [];
+  L.push('# The automatic findings of this visit');
+  L.push('');
+  L.push('**For a persona reader only after the quiz, the questionnaire and the observations have been answered.** These are the lines the tool itself drew through the same recorded visit. They are not independent of the packet: both come from one run.');
+  L.push('');
+  L.push(findings.summary.outcomeText + ' ' + findings.summary.machineSentence);
+  L.push('');
+  for (const f of findings.findings) L.push(`- **[${f.severity}] ${f.title}.** ${f.detail} *(measured: ${f.measured}; the line used: ${f.threshold})*${f.unreliable ? ` **(${f.unreliable})**` : ''}${f.shot ? ` *(picture ${f.shot})*` : ''}`);
+  if (!findings.findings.length) L.push('- Nothing crossed any of the lines the tool checks.');
+  L.push('');
+  return L.join('\n');
+}
+
 function packet(log, persona, findings) {
   const E = narrative(log, persona),
     chosen = chooseShots(log, E),
@@ -227,7 +295,9 @@ function packet(log, persona, findings) {
   L.push('');
   L.push(`**How I visited.** On ${deviceWords(persona)}. ${persona.voice ? 'I left the voice on.' : 'I switched the voice off and read the captions.'} I read at about ${persona.reading.caption === 'ja' ? persona.reading.cpm + ' Japanese characters' : persona.reading.wpm + ' words'} a minute. ${log.meta.fast ? 'This was a quick run: I did not wait to read or listen, so the times below are not a learner’s times.' : 'The visit ran in real time.'}`);
   L.push('');
-  L.push('**Read this first.** I am a simulated participant, not a person. I cannot hear, I do not get bored, and I do not feel whether the room is pleasant. Everything below was recorded during the visit: what was on screen (text, buttons, screenshots), what I did, and times that were measured. “Speech” means the page played a voice; how it sounded to a human ear is not known, only how loud and how long it was. Where a picture is given, it is the screen at that moment; a red ring marks where I clicked or tapped.');
+  L.push('**Read this first.** I am a simulated participant, not a person. I cannot hear, I do not get bored, and I do not feel whether the room is pleasant. Everything below was recorded during the visit: what was on screen (text, buttons, screenshots), what I did, and times that were measured. “Speech” means the page played a voice; how it sounded to a human ear is not known, only how loud and how long it was. Where a picture is given, it is the screen at that moment; a red ring marks where I clicked or tapped. A button is called by the words on it; a button that is only a picture is called a picture button, with the name a screen reader would say for it. This is a pre-test that finds problems early; it does not replace a study with real learners.');
+  L.push('');
+  L.push(`**How far the times can be trusted.** ${findings.summary.machineSentence.replace(/findings that rest on a measured time/g, 'measurements that are checked against a time').replace(/they are marked “not reliable on this machine”/, 'those times are marked below as not reliable')} ${findings.summary.outcome === 'finished' ? '' : findings.summary.outcomeText}`.trim());
   L.push('');
   L.push('## The visit, in order');
   let section = null;
@@ -290,21 +360,21 @@ function packet(log, persona, findings) {
     const cut = spoken.filter((l) => l.cut);
     L.push(`- Of ${spoken.length} spoken pieces, ${spoken.length - cut.length} played to the end and ${cut.length} ${cut.length === 1 ? 'was' : 'were'} cut off${cut.length ? ` (${cut.filter((l) => l.cutBy).length} when I pressed something, ${cut.filter((l) => !l.cutBy).length} by the page itself)` : ''}.`);
   }
-  // ---- measured facts
+  // ---- measured facts: figures only. The lines they are judged against, and the verdicts, are on a separate sheet that a
+  // reader gets only after answering (sheet() below).
   L.push('');
   L.push('## Facts measured on the way');
   L.push('');
-  L.push(`- The visit took ${clock(log.meta.seconds)} (${findings.summary.reached}).`);
-  const st = findings.summary.stages || [];
+  L.push('These are measurements, given without a judgement.');
+  L.push('');
+  const S = findings.summary;
+  L.push(`- The visit took ${clock(log.meta.seconds)}. ${S.outcome === 'finished' ? 'I reached the end card.' : S.outcome === 'gave-up' ? `I gave up in step ${log.meta.gaveUp.step}.` : S.outcome === 'time-limit' ? `The run was stopped by its own time limit in step ${(S.stepsReached || []).slice(-1)[0] || 0}; that says nothing about the lesson.` : 'The run did not end properly (a fault of the tool or of the test machine); that says nothing about the lesson.'}`);
+  const st = S.stages || [];
   if (st.length) {
     L.push('- My tasks as the guest, with the time from the instruction appearing until the task was done:');
-    for (const s of st) L.push(`  - ${q((s.readable || s.instruction).length > 90 ? (s.readable || s.instruction).slice(0, 89) + '…' : s.readable || s.instruction)} — ${s.done ? s.seconds + ' s' : 'not completed'}, by ${s.how}${s.strokes ? ` (${s.strokes} strokes)` : ''}${s.wrongAttempts ? `, ${s.wrongAttempts} attempt(s) without effect` : ''}.`);
+    for (const s of st) L.push(`  - ${q((s.readable || s.instruction).length > 90 ? (s.readable || s.instruction).slice(0, 89) + '…' : s.readable || s.instruction)} — ${s.done ? s.seconds + ' s' : s.blocked ? 'I could not do it' : 'not completed'}, by ${s.how}${s.strokes ? ` (${s.strokes} strokes${s.strokesOffTheBowl ? `, ${s.strokesOffTheBowl} of them beside the bowl` : ''})` : ''}${s.wrongAttempts ? `, ${s.wrongAttempts} attempt(s) without effect` : ''}${s.timeUnreliable ? ' (time not reliable on this machine)' : ''}.`);
   }
-  const plain = (f) => `- ${f.title}. ${f.detail.replace(/\s*\(Positions come from[^)]*\)|\s*\(From the page's debug hook\.\)/g, '')} *(measured: ${f.measured}; the line I used: ${f.threshold})*${f.shot && inPacket.has(f.shot) ? ` *(picture ${f.shot})*` : ''}`;
-  const show = findings.findings.filter((f) => !['tool-error', 'slow-test-machine', 'console-error', 'voice-too-quiet', 'voice-low-bitrate', 'voice-late', 'voice-uneven'].includes(f.type));
-  if (show.length) for (const f of show) L.push(plain(f));
-  else L.push('- Nothing crossed any of the lines I check (stuck moments, dead clicks, caption times, text size and contrast, covered controls).');
-  L.push('');
+  for (const f of facts(log, persona, findings)) L.push('- ' + f);  L.push('');
   L.push(`*${chosen.length} pictures are shown here, of ${(log.shots || []).length} taken.*`);
   L.push('');
   return { text: L.join('\n'), shots: chosen };
@@ -320,7 +390,7 @@ function html(log, persona, findings, pk) {
   const rows = F.map(
     (f) => `<tr>
 <td><span class="sev" style="background:${sevColour[f.severity]}">${f.severity}</span></td>
-<td><b>${escHtml(f.title)}</b><div class="d">${escHtml(f.detail)}</div>${f.items ? `<details><summary>${f.items.length} item${f.items.length > 1 ? 's' : ''}</summary><pre>${escHtml(f.items.map((i) => JSON.stringify(i)).join('\n'))}</pre></details>` : ''}</td>
+<td><b>${escHtml(f.title)}</b>${f.unreliable ? `<div class="bad">${escHtml(f.unreliable)}</div>` : ''}<div class="d">${escHtml(f.detail)}</div>${f.items ? `<details><summary>${f.items.length} item${f.items.length > 1 ? 's' : ''}</summary><pre>${escHtml(f.items.map((i) => JSON.stringify(i)).join('\n'))}</pre></details>` : ''}</td>
 <td class="n">${escHtml(f.measured)}<div class="d">line used: ${escHtml(f.threshold)}</div></td>
 <td class="n">${f.t == null ? '' : clock(f.t)}${f.step ? `<div class="d">step ${f.step}</div>` : ''}</td>
 <td>${img(f.shot, 'thumb')}</td></tr>`
@@ -335,7 +405,7 @@ function html(log, persona, findings, pk) {
       return `<tr><td class="n">${clock(c.from)}</td><td class="n">${c.step || ''}</td><td>${escHtml(c.text)}${c.companion ? `<div class="d">${escHtml(c.companion)}</div>` : ''}</td><td class="n${bad ? ' bad' : ''}">${c.to == null ? 'open' : round(c.seconds)}${c.endedBy === 'me' ? ' *' : ''}</td><td class="n">${need}</td><td class="n">${l ? round(l.start - c.from, 2) : '–'}</td><td class="n">${l ? (ls.some((x) => x.cut) ? `<span class="bad">cut ${round(ls.reduce((s, x) => s + ((x.end || x.start) - x.start), 0))}/${round(ls.reduce((s, x) => s + (x.full || 0), 0))}</span>` : round(ls.reduce((s, x) => s + (x.full || 0), 0))) : '–'}</td><td class="n">${l && l.playedLufs != null ? l.playedLufs : ''}</td><td class="n${c.contrast && c.contrast.median < 4.5 ? ' bad' : ''}">${c.contrast ? c.contrast.median : ''}</td></tr>`;
     })
     .join('\n');
-  const stages = (S.stages || []).map((s) => `<tr><td class="n">${s.n}</td><td>${escHtml(s.instruction)}${s.readable && s.readable !== s.instruction ? `<div class="d">${escHtml(s.readable)}</div>` : ''}</td><td>${escHtml(s.how)}${s.strokes ? ` (${s.strokes} strokes)` : ''}</td><td class="n">${s.secondsToFirstAction == null ? '–' : s.secondsToFirstAction}</td><td class="n">${s.done ? s.seconds : 'not done'}</td><td class="n${s.wrongAttempts ? ' bad' : ''}">${s.wrongAttempts}</td></tr>`).join('\n');
+  const stages = (S.stages || []).map((s) => `<tr><td class="n">${s.n}</td><td>${escHtml(s.instruction)}${s.readable && s.readable !== s.instruction ? `<div class="d">${escHtml(s.readable)}</div>` : ''}</td><td>${escHtml(s.how)}${s.strokes ? ` (${s.strokes} strokes)` : ''}</td><td class="n">${s.secondsToFirstAction == null ? '–' : s.secondsToFirstAction}</td><td class="n">${s.done ? s.seconds : s.blocked ? 'blocked' : 'not done'}${s.timeUnreliable ? '<div class="d">time not reliable on this machine</div>' : ''}</td><td class="n${s.wrongAttempts ? ' bad' : ''}">${s.wrongAttempts}</td></tr>`).join('\n');
   const timeline = (log.events || [])
     .filter((e) => !['label', 'speech-start'].includes(e.type))
     .map((e) => `<tr><td class="n">${clock(e.t)}</td><td class="n">${e.step || ''}</td><td>${escHtml(e.type)}</td><td>${escHtml(e.what || e.text || '')}${e.why ? `<div class="d">why: ${escHtml(e.why)}</div>` : ''}</td><td class="n">${e.shot ? `<a href="${file(e.shot)}">${e.shot}</a>` : ''}</td></tr>`)
@@ -372,7 +442,10 @@ figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radi
 <h1>Simulated participant: ${escHtml(persona.id)}</h1>
 <p class="lead">${escHtml(persona.who)}</p>
 <p class="note"><b>What this is.</b> ${escHtml(log.meta.honesty)}</p>
+<p class="note"><b>How the run ended: ${escHtml(S.outcome)}.</b> ${escHtml(S.outcomeText)}</p>
+<p class="note"><b>The test machine.</b> ${escHtml(S.machineSentence)}</p>
 <div class="cards">
+<div class="card"><b>${escHtml(S.outcome)}</b><span>outcome of the run (exit code ${S.exitCode})</span></div>
 <div class="card"><b>${S.endCardReached ? 'yes' : 'no'}</b><span>end card reached</span></div>
 <div class="card"><b>${S.stepsReached.length} / ${S.stepsExpected}</b><span>steps seen</span></div>
 <div class="card"><b>${clock(S.totalSeconds)}</b><span>length of the visit</span></div>
@@ -385,7 +458,7 @@ figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radi
 <p class="d">Page: ${escHtml(log.meta.page)} · ${escHtml(log.meta.started)} · ${escHtml(log.meta.mode)} · ${escHtml(log.meta.browser)} · ${escHtml(deviceWords(persona))} · pacer ${escHtml(log.meta.pacer)} · lesson clock at ${S.lessonClockRate == null ? '?' : Math.round(S.lessonClockRate * 100) + ' %'} of real time, picture drawn about ${S.drawnFramesPerSecond ?? '?'} times a second · browser voice: ${escHtml(log.meta.browserVoice)} · ${escHtml(S.groundTruth)}</p>
 
 <h2>Findings (${F.length})</h2>
-<p class="d">Each finding is a recorded fact that crossed a stated line. The line used and the measured value are given so that it can be checked by hand.</p>
+<p class="d">Each finding is a recorded fact that crossed a stated line. The line used and the measured value are given so that it can be checked by hand. A finding that rests on a measured time is marked “not reliable on this machine” when the lesson clock was off pace or the page stood still around it. The hand-out for a persona reader (packet.md and its pictures) is in ${escHtml(log.meta.handoutNote || 'the hand-out folder')}; the sheet after-answers.md holds these findings for a reader who has answered.</p>
 <div class="scroll"><table><thead><tr><th>Severity</th><th>Finding</th><th>Measured</th><th>When</th><th>Screenshot</th></tr></thead><tbody>
 ${rows || '<tr><td colspan="5">No findings.</td></tr>'}
 </tbody></table></div>
@@ -394,6 +467,24 @@ ${rows || '<tr><td colspan="5">No findings.</td></tr>'}
 <div class="scroll"><table><thead><tr><th>#</th><th>Instruction on screen</th><th>How it was done</th><th>Seconds to first action</th><th>Seconds to done</th><th>Attempts without effect</th></tr></thead><tbody>
 ${stages || '<tr><td colspan="6">No interactive task was reached.</td></tr>'}
 </tbody></table></div>
+
+${
+  (S.demonstrations || []).length
+    ? `<h2>Demonstration buttons tried</h2>
+<div class="scroll"><table><thead><tr><th>When</th><th>Step</th><th>Button</th><th>What it gave</th><th>Shot</th></tr></thead><tbody>
+${S.demonstrations
+  .map(
+    (d) =>
+      `<tr><td class="n">${clock(d.t)}</td><td class="n">${d.step}</td><td>${escHtml(d.control)}</td><td>${escHtml(
+        d.kind === 'window'
+          ? `a window headed “${d.heading}”: ${d.offers || ''}; controls: ${(d.controls || []).join(', ') || 'none'}; links that leave the lesson (not followed): ${(d.links || []).map((l) => `${l.name} (${l.width} × ${l.height} px; ${l.why})`).join('; ') || 'none'}; way back: ${d.back || 'none found'}${d.closed == null ? '' : d.closed ? ' (closed the window' + (d.lessonWentOn ? ', the lesson went on)' : ', the lesson stood still for the next seconds)') : ' (did not close it)'}`
+          : `in the lesson: picture changed ${d.pictureChanged == null ? '?' : Math.round(d.pictureChanged * 100) + ' %'} after ${d.secondsLater} s; ${d.caption ? 'new caption line “' + d.caption + '”' : 'no new caption line'}; progress bar ${d.barBefore == null ? '?' : Math.round(d.barBefore * 100) + ' %'} → ${d.barAfter == null ? '?' : Math.round(d.barAfter * 100) + ' %'}; tied effect: ${d.effect || 'none'}`
+      )}</td><td class="n">${d.shot ? `<a href="${file(d.shot)}">${d.shot}</a>` : ''}</td></tr>`
+  )
+  .join('\n')}
+</tbody></table></div>`
+    : ''
+}
 
 <h2>Sound</h2>
 <ul>${(A.plain || ['Not measured.']).map((p) => `<li>${escHtml(p)}</li>`).join('')}</ul>
@@ -419,4 +510,4 @@ ${gallery}
 `;
 }
 
-module.exports = { packet, html, narrative, chooseShots };
+module.exports = { packet, sheet, facts, html, narrative, chooseShots };
