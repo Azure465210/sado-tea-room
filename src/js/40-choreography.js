@@ -7,7 +7,7 @@ const FUK_OBI_EULER=(()=>{const a=-20*Math.PI/180,U=new THREE.Vector3(0,-1,0),V=
 // the scoop rides in on the bowl, across its rim, face down, tip to her left (it is taken from the bowl for its wiping)
 const CHASHAKU_ON_BOWL=[-0.01,0.082,0.4],CHASHAKU_ON_BOWL_ROT=[0,2.62,Math.PI];   // its node end toward her right hand, so it is taken without a deep bow
 const KAMALID_ON_KAMA=[KAMA[0],0.285,KAMA[2]],KAMALID_ON_FUTAOKI=[FUTA[0],0.058,FUTA[2]];
-const CHAKIN_IN_BOWL=[-0.02,0.03,0.42],CHAKIN_ON_LID=[FUTA[0],0.072,FUTA[2]-0.01],CHAKIN_ASIDE=[-0.3,0.006,0.27];
+const CHAKIN_IN_BOWL=[-0.02,0.0191,0.42],CHAKIN_ON_LID=[FUTA[0],0.072,FUTA[2]-0.01],CHAKIN_ASIDE=[-0.3,0.006,0.27];
 const KASHIKI_HOME=[0.36,0,0.36],KASHIKI_SERVED=[0.4,0,0.5];
 const REST={
   bowl:{pos:[-0.02,0,0.42],rot:[0,0,0]},
@@ -129,7 +129,9 @@ const STEPS=[
    how:'Slide your hands down until only the fingertips touch the tatami beside your knees, and bow slightly from the hips.'}],
   holds:[{o:'kashiki',hand:'L',t0:2,t1:7.5,palm:'up'},{o:'kashiki',hand:'R',t0:2,t1:7.5,assist:true}],
   qs:[['Why eat the sweet first?','The sweet lines the mouth with sweetness, so the slightly bitter matcha tastes round and clean. It is never eaten with the tea.'],['What is higashi?','Dry pressed sugar sweets, often shaped like flowers or leaves. They are picked up with the fingers and need no kuromoji; they usually go with thin tea.']]},
- {title:'Purify the tools',jp:'清め',ro:'kiyome',gloss:'purifying the utensils',dur:49,pose:{...POSE_SWEETS,...POSE_PRE},
+ // fukusaStart: where "Watch avatar" (51-fukusa-reference) starts the step again: both hands are back in the lap, half a
+ // second before the line about drawing the fukusa (8.5) and a second and a half before the left hand reaches the obi (9.5)
+ {title:'Purify the tools',jp:'清め',ro:'kiyome',gloss:'purifying the utensils',dur:49,fukusaStart:8,pose:{...POSE_SWEETS,...POSE_PRE},
   lines:[[0.4,'First I bring the bowl, the tea container and the whisk in front of my knees.'],
    [8.5,'My left hand draws the fukusa from my obi; my right lifts the far corner until the diagonal stands upright.'],
    [16.4,'I fold in the loose sail, then turn my left palm up.'],
@@ -232,7 +234,7 @@ const STEPS=[
           {o:'torso',p:'rot',k:[[3.5,0,0,0],[5,0.12,0,0.2],[8.6,0.12,0,0.2],[10,0,0,0]]},
           // chakin from the bowl onto the lid, with the right hand
           {o:'handR',p:'pos',k:[[11,...HR],[11.8,B[0],0.09,B[2]],[12.6,FUTA[0],0.12,FUTA[2]],[13.3,...HR]]},
-          {o:'chakin',p:'pos',k:[[11.8,...CHAKIN_IN_BOWL],[12.6,...CHAKIN_ON_LID]]},
+          {o:'chakin',p:'pos',k:[[11.8,...CHAKIN_IN_BOWL],[12.1,CHAKIN_IN_BOWL[0],0.092,CHAKIN_IN_BOWL[2]],[12.6,...CHAKIN_ON_LID]]},
           ...L.tracks,
           // chasen-toshi: whisk into the bowl, lift & look twice, swish, back to its place
           {o:'handR',p:'pos',k:[[L.end,...HR],[L.end+1,0.24,0.1,0.44],[L.end+2.2,0.0,0.12,0.42],[L.end+3.5,0.0,0.3,0.42],[L.end+4.5,0.0,0.12,0.42],[L.end+5.5,0.0,0.3,0.42],[L.end+6.5,0.0,0.12,0.42],[L.end+9,0.0,0.12,0.42],[L.end+10,0.24,0.1,0.44],[L.end+11,...HR]]},

@@ -99,6 +99,7 @@ function loadStep(i) {
   closeupBeforeStep(Math.max(0, Math.min(STEPS.length - 1, i))); // the guest part's flipbooks are made before it starts (58)
   step = Math.max(0, Math.min(STEPS.length - 1, i));
   const s = STEPS[step];
+  fukusaChoices.hidden = s.fukusaStart == null;
   t = 0;
   lineIdx = 0;
   playing = !s.interactive;
@@ -512,7 +513,7 @@ function closeIntro() {
 }
 document.getElementById('teacherBtn').addEventListener('click', openIntro);
 addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || fukusaReference.open) return;
   if (!intro.el.hidden) {
     // Enter on the current choice advances to the introduction.
     if (e.key === 'Escape') {

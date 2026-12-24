@@ -1,62 +1,92 @@
 // ---------- utensils ----------
-// chawan group with liquids; the "front" (a pale glaze drip) faces the host (-z) while tea is made
+// chawan group with liquids; the "front" (a warm mark in the glaze with a pale glaze drip) faces the host (-z) while tea is made
 {
   const g = new THREE.Group();
-  const bowl = lathe(
-    [
-      [0.035, 0],
-      [0.045, 0.005],
-      [0.055, 0.02],
-      [0.062, 0.05],
-      [0.066, 0.08],
-      [0.06, 0.08],
-      [0.056, 0.05],
-      [0.048, 0.02],
-      [0.04, 0.012],
-    ],
-    M.glaze,
-    {
-      name: 'Chawan',
-      jp: '茶碗',
-      desc: 'The tea bowl. Its "front" is the most beautiful side; the host turns it toward you before serving.',
-    },
-  );
-  bowl.material = bowl.material.clone();
-  bowl.material.side = THREE.DoubleSide;
-  // the front: a pale glaze that has run over the rim in three drips, so the turning of the front can be followed from the
-  // guest's seat. It is painted into the glaze: a small texture over the front of the lathe (u 0.5 faces -z), clamped so
-  // the rest of the bowl keeps the plain glaze (linear texels, so the glaze colour stays exactly as it was). The drink-view
+  // Follow the clay from the recessed underside, over the foot and rim, to the inside floor.
+  // Only the annular foot meets the tatami at y=0. Both ends close at the centre.
+  const foot = [
+    [0, 0.006], [0.019, 0.006], [0.021, 0.0056], [0.022, 0.0045],
+    [0.0225, 0.0012], [0.0235, 0], [0.0275, 0], [0.029, 0.0012],
+    [0.0296, 0.004], [0.0298, 0.007], [0.031, 0.0086],
+  ];
+  const outside = [
+    [0.035, 0.010], [0.041, 0.012], [0.047, 0.0155], [0.052, 0.021],
+    [0.056, 0.030], [0.059, 0.040], [0.0615, 0.052], [0.063, 0.064],
+    [0.0648, 0.0745], [0.066, 0.0783], [0.0656, 0.0795], [0.0645, 0.080],
+    [0.0622, 0.080], [0.0609, 0.0791], [0.0604, 0.0775],
+  ];
+  const inside = [
+    [0.0596, 0.073], [0.0576, 0.064], [0.0562, 0.054], [0.0545, 0.045],
+    [0.0528, 0.037], [0.0513, 0.030], [0.0493, 0.024], [0.0475, 0.020],
+    [0.044, 0.0168], [0.039, 0.0147], [0.032, 0.0131], [0.022, 0.0123],
+    [0.012, 0.012], [0, 0.012],
+  ];
+  const profile = [...foot, ...outside, ...inside];
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 64);
+  const vertices = geometry.getAttribute('position');
+  const colors = new Float32Array(vertices.count * 3);
+  const bareClay = new THREE.Color(0x9b7457);
+  const frontGlaze = new THREE.Color(0xa86a40);
+  const tint = new THREE.Color();
+  for (let i = 0; i < vertices.count; i++) {
+    const point = i % profile.length;
+    tint.copy(point < foot.length ? bareClay : M.glaze.color);
+    if (point >= foot.length && point < foot.length + outside.length && vertices.getZ(i) < 0) {
+      // The front mark is part of the glaze, so it follows the curved wall.
+      const spread = Math.hypot(vertices.getX(i) / 0.027, (vertices.getY(i) - 0.054) / 0.024);
+      tint.lerp(frontGlaze, 0.8 * (1 - THREE.MathUtils.smoothstep(spread, 0.25, 1)));
+    }
+    tint.toArray(colors, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const glaze = M.glaze.clone();
+  glaze.color.set(0xffffff);
+  glaze.vertexColors = true;
+  const bowl = mesh(geometry, glaze, {
+    name: 'Chawan',
+    jp: '茶碗',
+    desc: 'The tea bowl. Its "front" is the most beautiful side; the host turns it toward you before serving.',
+  });
+  // The pale glaze that has run over the rim in three drips marks the same front, so its turning can be followed from the
+  // guest's seat. It is painted over the wall's own colours through a small texture across the front of the lathe (u 0.5
+  // faces -z; v counts the profile's points), clamped so the rest of the bowl keeps its colours exactly. The drink-view
   // test loads this part without a page, so there the bowl stays plain.
+  const frontGlow = { value: 0 }; // the light the guest part's close-ups put on the drip
   if (typeof document !== 'undefined') {
     const W = 256,
       H = 256,
+      N = profile.length - 1,
+      wall = foot.length + 3, // the outside wall from y 0.021 ...
       U0 = 0.375,
       U1 = 0.625,
-      V0 = 0.25,
-      V1 = 0.625;
+      V0 = wall / N,
+      V1 = (foot.length + outside.length) / N; // ... up over the lip to the first point of the inside
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
-    let d = c.getContext('2d');
-    // outer wall height y -> lathe v (profile points 2, 3, 4 are at y 0.02, 0.05, 0.08); then into canvas pixels
-    const vy = (y) => (y < 0.05 ? 2 + (y - 0.02) / 0.03 : 3 + (y - 0.05) / 0.03) / 8;
+    const d = c.getContext('2d');
+    // outside wall height y -> lathe v (straight between the profile's points); then into canvas pixels
+    const vy = (y) => {
+      let k = wall;
+      while (profile[k + 1][1] < y) k++;
+      return (k + (y - profile[k][1]) / (profile[k + 1][1] - profile[k][1])) / N;
+    };
     const px = (u) => ((u - U0) / (U1 - U0)) * W,
-      py = (v) => (1 - (v - V0) / (V1 - V0)) * H;
-    d.fillStyle = '#5a3a2a';
-    d.fillRect(0, 0, W, H);
+      py = (v) => (1 - (v - V0) / (V1 - V0)) * H,
+      lip = py((foot.length + outside.length - 0.5) / N); // just inside the lip
     const drip = (grow) => {
       // a pool along the rim (over the lip and a little inside) with a wavy lower edge
       const wave = [[0.452, 0.0752], [0.462, 0.0712], [0.476, 0.0735], [0.49, 0.07], [0.504, 0.0728], [0.517, 0.0695], [0.531, 0.0722], [0.548, 0.0752]];
       d.beginPath();
-      d.moveTo(px(0.452) - grow, py(0.585) - grow);
-      d.lineTo(px(0.548) + grow, py(0.585) - grow);
+      d.moveTo(px(0.452) - grow, lip - grow);
+      d.lineTo(px(0.548) + grow, lip - grow);
       d.lineTo(px(0.548) + grow, py(vy(0.0752)));
       for (let i = wave.length - 2; i >= 0; i--) {
         const [u0, y0] = wave[i + 1],
           [u1, y1] = wave[i];
         d.quadraticCurveTo(px((u0 + u1) / 2), py(vy(Math.min(y0, y1) - 0.0012)) + grow, px(u1), py(vy(y1)) + grow);
       }
-      d.lineTo(px(0.452) - grow, py(0.585) - grow);
+      d.lineTo(px(0.452) - grow, lip - grow);
       d.fill();
       // three runs of different lengths, narrowing as they go and ending in a bead
       for (const [u, y, w] of [[0.468, 0.044, 5.2], [0.499, 0.032, 6.8], [0.529, 0.05, 4.6]]) {
@@ -80,32 +110,27 @@
     drip(0);
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    t.premultiplyAlpha = true; // clear outside the drips: the texture lies over the wall instead of tinting it
     t.repeat.set(1 / (U1 - U0), 1 / (V1 - V0));
     t.offset.set(-U0 / (U1 - U0), -V0 / (V1 - V0));
-    bowl.material.map = t;
-    bowl.material.color.set(0xffffff);
-    // the same drips as a mask (it shares the map's offset and repeat): the light the close-ups put on the front
-    const mc = document.createElement('canvas');
-    mc.width = W;
-    mc.height = H;
-    d = mc.getContext('2d');
-    d.fillStyle = '#000';
-    d.fillRect(0, 0, W, H);
-    d.fillStyle = '#fff';
-    drip(0);
-    const mt = new THREE.CanvasTexture(mc);
-    mt.wrapS = mt.wrapT = THREE.ClampToEdgeWrapping;
-    bowl.material.emissiveMap = mt;
-    bowl.material.emissive.setHex(0);
+    glaze.map = t;
+    glaze.onBeforeCompile = (shader) => {
+      shader.uniforms.frontGlow = frontGlow;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float frontGlow;\nvoid main() {')
+        .replace('#include <map_fragment>', '')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec4 drip = texture2D( map, vUv );\n\tdiffuseColor.rgb = diffuseColor.rgb * ( 1.0 - drip.a ) + drip.rgb;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += frontGlow * drip.a * vec3( 1.0, 0.69, 0.125 );');
+    };
+    glaze.customProgramCacheKey = () => 'chawan-drip';
+    bowl.userData.ownMat = true; // a clone would lose the drip's shader lines (70-guest setGlow)
   }
   g.add(bowl);
   // the guest part's close-ups find the front here and light the drip (58-closeup-guest)
   g.userData.frontMark = {
-    at: [0, 0.055, -0.064],
+    at: [0, 0.054, -0.0618],
     light(on) {
-      if (!bowl.material.emissiveMap) return;
-      bowl.material.emissive.setHex(on ? 0xffb020 : 0);
-      bowl.material.emissiveIntensity = on ? 0.8 : 1;
+      frontGlow.value = on ? 0.8 : 0;
     },
   };
   const water = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.012, 24), M.water, { shadow: false });
