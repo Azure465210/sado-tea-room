@@ -58,12 +58,13 @@ const CFG = Object.assign(
     muStrain: 0.3, // weight of the cloth's edge lengths in the fit (a strain of 3 % costs as much as 16 mm of misfit)
     fitRounds: 2,
     holdWeight: 150, // points the hand mask keeps at zero count this many times more in the fit
-    lamSmooth: 0.004, // smoothness of the lattice field (per edge, against a total data weight of 1)
+    lamSmooth: 0.0015, // smoothness of the lattice field (per edge, against a total data weight of 1). 0.004 flattened the
+    // drooping corner by a third; 0.0008 gave 2 mm more of it but a field of steepness 0.85 and less in the hanging cloth
     lamZero: 2e-5, // pulls nodes no cloth is near toward zero
     timeSmooth: 4, // passes of a 5-tap binomial filter over time (4 passes: about 33 ms)
     modes: 48,
     strainSlack: 0.0003, // m: slack of the strain gate on the tiny edges beside a crease (as in tools/fukusa-test.js)
-    maxSteep: 0.7, // the field's steepest change between neighbouring nodes (1 would let it fold space over)
+    maxSteep: 0.85, // the field's steepest change between neighbouring nodes (1 would let it fold space over); about 0.7 here
   },
   set
 );
