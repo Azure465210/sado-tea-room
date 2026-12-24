@@ -660,12 +660,13 @@ module.exports = function pageAgent(cfg) {
         lb = e.getAttribute('aria-labelledby');
       const dialog = role === 'dialog' || role === 'alertdialog' || e.tagName === 'DIALOG';
       if (lab || lb || dialog) {
-        let name = clean(lab);
-        if (!name && lb) name = clean(lb.split(/\s+/).map((i) => (document.getElementById(i) || {}).innerText || '').join(' '));
+        // the name a learner sees: the heading it is labelled by, or its own first heading; else its (unseen) label
+        let name = lb ? clean(lb.split(/\s+/).map((i) => (document.getElementById(i) || {}).innerText || '').join(' ')) : '';
         if (!name) {
           const h = e.querySelector('h1,h2,h3');
-          name = h ? clean(h.innerText) : '';
+          name = h && h.getBoundingClientRect().height > 0 ? clean(h.innerText) : '';
         }
+        if (!name) name = clean(lab);
         return { key: key(e), name: name.slice(0, 80), dialog, modal: e.getAttribute('aria-modal') === 'true' };
       }
     }
@@ -739,6 +740,21 @@ module.exports = function pageAgent(cfg) {
     if (d && (d.scrollHeight > innerHeight + 2 || d.scrollWidth > innerWidth + 2)) return { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     return null;
   }
+  // how an element and what is inside and around it is drawn, as one short string: when this differs between the focused
+  // and the unfocused state, focus can be seen (an outline, a ring drawn by a child, a change of background)
+  function lookSig(el) {
+    const nodes = [el];
+    for (let e = el.parentElement, i = 0; e && i < 3 && e !== document.body; e = e.parentElement, i++) nodes.push(e);
+    const inside = el.querySelectorAll('*');
+    for (let i = 0; i < inside.length && i < 24; i++) nodes.push(inside[i]);
+    let h = 2166136261 >>> 0;
+    for (const n of nodes) {
+      const cs = getComputedStyle(n),
+        str = [cs.outlineStyle, cs.outlineStyle === 'none' ? 0 : cs.outlineWidth, cs.outlineColor, cs.boxShadow, cs.backgroundColor, cs.borderTopColor, cs.borderTopWidth, cs.filter, cs.opacity, cs.color, cs.textDecorationLine].join('|');
+      for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619) >>> 0;
+    }
+    return h.toString(36);
+  }
   function controlInfo(el) {
     // a visually hidden input (a radio inside a card) is shown and clicked through its label or card
     let box = visibleBox(el),
@@ -774,6 +790,7 @@ module.exports = function pageAgent(cfg) {
       root: rootOf(el),
       focused: document.activeElement === el,
     };
+    if (cfg.focusMarks) out.sig = lookSig(el);
     const pressed = el.getAttribute('aria-pressed'),
       checked = el.getAttribute('aria-checked'),
       expanded = el.getAttribute('aria-expanded');
@@ -801,13 +818,17 @@ module.exports = function pageAgent(cfg) {
       if (sc) out.scroll = { x: Math.round((sc.left + sc.right) / 2), y: Math.round((sc.top + sc.bottom) / 2), dy: Math.round(cy - (sc.top + sc.bottom) / 2), dx: Math.round(cx - (sc.left + sc.right) / 2), height: Math.round(sc.bottom - sc.top), width: Math.round(sc.right - sc.left) };
       return out;
     }
+    // five points of the part of the control that its box shows (a picture half scrolled out of a strip is not "covered")
+    const vis = sc ? { left: Math.max(r.left, sc.left), top: Math.max(r.top, sc.top), right: Math.min(r.right, sc.right), bottom: Math.min(r.bottom, sc.bottom) } : r,
+      vw = vis.right - vis.left,
+      vh = vis.bottom - vis.top;
     const pts = [
       [0.5, 0.5],
       [0.25, 0.5],
       [0.75, 0.5],
       [0.5, 0.25],
       [0.5, 0.75],
-    ].map(([fx, fy]) => [r.left + r.width * fx, r.top + r.height * fy]);
+    ].map(([fx, fy]) => [vis.left + vw * fx, vis.top + vh * fy]);
     // two questions at each point: can the learner SEE the control there (nothing drawn over it), and would a click or
     // tap there REACH it (an invisible layer can swallow the click)?
     let free = 0,
@@ -1105,7 +1126,7 @@ module.exports = function pageAgent(cfg) {
       try {
         fv = ae.matches(':focus-visible');
       } catch (e) {}
-      out.focus = { key: key(ae), name: controlName(ae), kind: controlKind(ae), tag: ae.tagName.toLowerCase(), focusVisible: fv, marks, rect: rectOf(ae.getBoundingClientRect()) };
+      out.focus = { key: key(ae), name: controlName(ae), kind: controlKind(ae), tag: ae.tagName.toLowerCase(), focusVisible: fv, marks, sig: lookSig(ae), rect: rectOf(ae.getBoundingClientRect()) };
     }
     // the 3D picture: where it is, and which parts of it nothing covers
     const cv = Array.from(document.querySelectorAll('canvas'))

@@ -219,6 +219,8 @@ class Participant {
       if (cap.companion != null) continue;
       for (const o of [...this.onScreen.values(), ...this.justClosed]) {
         if (o === cap || o.live || o.heading || o.sameTick !== cap.sameTick) continue;
+        // a translation is in the other language (a hint that happens to change in the same moment is not one)
+        if (isJapanese(o.text) === isJapanese(cap.text)) continue;
         if (Math.abs(o.rect.y - (cap.rect.y + cap.rect.height)) < 40 && Math.abs(o.rect.x - cap.rect.x) < 40) cap.companion = o.text;
       }
     }
@@ -308,13 +310,17 @@ class Participant {
       e.last = now;
       e.looks++;
     };
+    // a panel with controls of its own that lies in front (settings, a window) covers things by design: not flagged
+    const panelInFront = (c) => !!c.coverRoot && c.coverRoot !== c.root && usable.some((u) => u.root === c.coverRoot);
     for (const c of usable) {
       if (c.blocked) flag('blocked', c, { by: c.blocked });
-      else if (c.hit === 'partly') flag('partly-covered', c, { by: c.coveredBy });
+      else if (c.hit === 'partly' && !panelInFront(c)) flag('partly-covered', c, { by: c.coveredBy });
       if (c.rect.x < -2 || c.rect.x + c.rect.width > raw.vw + 2) flag('off-screen-sideways', c, {});
     }
-    // a control that lies covered while its neighbours are free (not simply a window in front of everything)
-    if (covered.length && covered.length <= 2 && usable.length >= 3) for (const c of covered) flag('covered', c, { by: c.coveredBy });
+    // a control that lies covered while its neighbours are free
+    if (covered.length && covered.length <= 2 && usable.length >= 3) for (const c of covered) if (!panelInFront(c)) flag('covered', c, { by: c.coveredBy });
+    // how each control looks while it does not have keyboard focus (to tell whether focus can be seen)
+    for (const c of raw.controls) if (c.sig && !c.focused) (this.unfocused = this.unfocused || new Map()).set(c.key, c.sig);
     if (raw.scrollW > raw.vw + 1 || raw.bodyScrollW > raw.vw + 1) {
       let e = this.log.layout.find((x) => x.kind === 'sideways-scroll');
       if (!e) this.log.layout.push((e = { id: 'sideways-scroll', kind: 'sideways-scroll', first: now, step: this.step.n, pageWidth: Math.max(raw.scrollW, raw.bodyScrollW), viewport: raw.vw, looks: 0 }));
@@ -624,12 +630,21 @@ class Participant {
   recordFocus(S) {
     const f = S.focus;
     if (!f) return;
-    const visible = f.marks.some((m) => m.outline || m.shadow) && f.focusVisible !== false;
+    const visible = this.focusShown(f);
     const id = f.kind + ':' + f.name;
     this.focusSeen = this.focusSeen || {};
     const e = this.focusSeen[id] || (this.focusSeen[id] = { name: f.name, kind: f.kind, tag: f.tag, times: 0, visibleMark: visible, first: S.t, step: this.step.n, mark: f.marks[0] });
     e.times++;
-    if (!visible) e.visibleMark = false;
+    if (visible === false) e.visibleMark = false;
+    else if (visible === true && e.visibleMark == null) e.visibleMark = true;
+  }
+  // can keyboard focus be seen on this control? true: an outline or shadow on it or around it, or it is drawn differently
+  // from when it did not have focus (a ring drawn by a child, another background); null: not known (never seen unfocused)
+  focusShown(f) {
+    if (f.marks.some((m) => m.outline || m.shadow)) return true;
+    const base = this.unfocused && this.unfocused.get(f.key);
+    if (!base) return null;
+    return base !== f.sig;
   }
   async useByKeyboard(c, why, extra = {}) {
     const reach = await this.focusByTab(c);

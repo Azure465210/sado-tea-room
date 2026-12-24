@@ -89,7 +89,7 @@ async function run(o) {
     errors.push({ t: Date.now(), kind: 'console', text: text.slice(0, 500), url: (m.location().url || '').slice(0, 200) });
   });
   page.on('pageerror', (e) => errors.push({ t: Date.now(), kind: 'exception', text: String(e.message || e).slice(0, 500) }));
-  await page.addInitScript(pageAgent, { pacerHz: o.pacer ? 24 : 0, drawHz: 4, emulateSpeech, voices: o.voices });
+  await page.addInitScript(pageAgent, { pacerHz: o.pacer ? 24 : 0, drawHz: 4, emulateSpeech, voices: o.voices, focusMarks: persona.input === 'keyboard' });
   // the 3D library comes from a CDN: the same file is served from vendor/ so that the run needs no internet; web fonts are
   // not loaded (a learner who is offline, and the published site, see the fallback fonts too)
   await page.route(/cdnjs\.cloudflare\.com\/.*three(\.min)?\.js/, (r) => r.fulfill({ path: path.resolve(__dirname, '../vendor/three.min.js'), contentType: 'application/javascript' }));

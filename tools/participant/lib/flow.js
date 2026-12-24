@@ -221,7 +221,7 @@ Object.assign(Participant.prototype, {
       if (this.persona.aids.tabAudit) await this.tabAudit('the end card', win.controls);
     }
     const plan = this.persona.afterEnd;
-    if (plan.do === 'stop' || this.mode !== 'main' || (this.fast && plan.do === 'switchInstructor')) {
+    if (plan.do === 'stop' || this.mode !== 'main') {
       this.finished = true;
       return;
     }
@@ -279,7 +279,7 @@ Object.assign(Participant.prototype, {
     let go = false,
       why = '';
     if (this.mode === 'rewatch' && this.step.n === this.persona.afterEnd.watchStep) {
-      if (stepOver && calm) {
+      if ((stepOver && calm) || (this.fast && caps.length >= 1)) {
         this.note('rewatched', { what: `I watched step ${this.step.n} to the end with ${this.instructor.name}` });
         this.finished = true;
       }
@@ -295,6 +295,11 @@ Object.assign(Participant.prototype, {
     } else if (stepOver && calm && !st.aids.length) {
       go = true;
       why = cues.next ? `the step had finished and the screen said ${q(cues.next.text)}` : 'the step had finished (its progress bar was full)';
+    }
+    if (go && st.views.length && !st.viewBack) {
+      // back to the seat the lesson started from, before going on
+      st.viewBack = true;
+      return this.changeView('Guest seat', st);
     }
     if (go) {
       const next = (cues.named.find((n) => /^next$/i.test(n.control.name)) || {}).control || this.find(/^next$/i);
@@ -381,8 +386,14 @@ Object.assign(Participant.prototype, {
     const a = await this.use(c, 'I wanted to know more about this step');
     if (a.unreachable) return;
     // the answer: the new text that appeared when I asked
+    // (new text in the question's own panel, or else the new text nearest to the question)
     const S2 = this.S,
-      ans = S2.texts.filter((tx) => !tx.control && !tx.live && tx.since != null && tx.since >= before - 0.1 && tx.text.length > 20).sort((x, y) => y.text.length - x.text.length)[0];
+      fresh = S2.texts.filter((tx) => !tx.control && !tx.live && tx.since != null && tx.since >= before - 0.1 && tx.text.length > 12),
+      near = (tx) => Math.abs(tx.rect.y - (c.rect.y + c.rect.height)) + Math.abs(tx.rect.x - c.rect.x),
+      own = fresh.filter((tx) => tx.region && c.region && tx.region.key === c.region.key),
+      found = (own.length ? own : fresh.filter((tx) => near(tx) < 260)).sort((x, y) => near(x) - near(y)),
+      // an answer may come in two lines (the instructor's language, then the translation)
+      ans = found.length ? Object.assign({}, found[0], { text: found.map((tx) => tx.text).join(' / '), fontPx: Math.min(...found.map((tx) => tx.fontPx)) }) : null;
     if (!ans) {
       this.note('no-answer', { what: `I asked ${q(c.name)} and no answer appeared`, question: c.name });
       return;
@@ -419,14 +430,14 @@ Object.assign(Participant.prototype, {
     if (close) await this.use(close, 'I was done with the settings');
   },
   async changeView(name, st) {
-    const list = await this.openSettings(`I wanted the view called ${q(name)}`);
+    const list = await this.openSettings(/guest seat/i.test(name) ? 'I wanted my first seat back before going on' : `I wanted the view called ${q(name)}`);
     if (!list) return;
     const c = list.find((x) => x.name.toLowerCase() === name.toLowerCase());
     if (!c) {
       this.note('aid-missing', { what: `the settings window has no view called ${q(name)}`, offered: list.map((x) => x.name) });
       return this.closeSettings();
     }
-    await this.use(c, `I wanted to see the hands better (${q(name)})`);
+    await this.use(c, /guest seat/i.test(name) ? 'I went back to the seat the lesson started from' : `I wanted to see the hands better (${q(name)})`);
     st.views.push(name);
     await this.closeSettings();
     await this.idle(this.fast ? 0.6 : 2);
@@ -531,7 +542,7 @@ Object.assign(Participant.prototype, {
       if (seen.has(id) && order.length >= want.length) break;
       seen.add(id);
       order.push(f.name || `(unnamed ${f.kind})`);
-      if (!(f.marks.some((m) => m.outline || m.shadow) && f.focusVisible !== false)) noMark.push(f.name || `(unnamed ${f.kind})`);
+      if (this.focusShown(f) === false) noMark.push(f.name || `(unnamed ${f.kind})`);
       if (i === 1) await this.shot(`keyboard focus in ${where}`, { kind: 'focus', force: true, box: f.rect });
     }
     const unreachable = want.filter((c) => !seen.has(c.kind + ':' + c.name) && !(c.kind === 'radio' && want.some((o) => o.kind === 'radio' && seen.has(o.kind + ':' + o.name)))).map((c) => c.name);
@@ -764,7 +775,9 @@ Object.assign(Participant.prototype, {
   async jumpToStep(n) {
     const list = await this.openSettings(`I wanted to go straight to step ${n}`);
     if (!list) return false;
-    const c = list.find((x) => x.name === String(n) && x.kind !== 'radio') || list.find((x) => new RegExp('^(step )?' + n + '\\b').test(x.name));
+    // the numbered buttons under "Jump to a step" (a list of their own, labelled "Steps")
+    const numbered = this.S.reach.filter((x) => x.kind === 'button' && (inRegion(x, /step|settings/i) || /step/i.test(x.group || '')));
+    const c = numbered.find((x) => x.name === String(n)) || numbered.find((x) => new RegExp('^step ' + n + '\\b', 'i').test(x.name));
     if (!c) {
       this.note('aid-missing', { what: `the settings window has no way to jump to step ${n}` });
       await this.closeSettings();

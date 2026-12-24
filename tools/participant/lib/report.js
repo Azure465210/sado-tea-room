@@ -12,6 +12,7 @@ const clock = (t) => {
   t = Math.max(0, Math.round(t || 0));
   return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 };
+const isJa = (t) => (String(t).match(/[\u3040-\u30ff\u4e00-\u9fff]/g) || []).length > (String(t).match(/[A-Za-z]+/g) || []).length * 2;
 const file = (n) => 'shots/' + String(n).padStart(3, '0') + '.png';
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -93,7 +94,11 @@ function narrative(log, persona) {
       s += ` and was cut off after ${round(ls.filter((l) => l.end != null).reduce((x, l) => x + (l.end - l.start), 0))} s of about ${total} s${a ? ` when I ${a.verb} ${q(a.label)}` : ' by the page itself'}`;
     } else if (last.end != null) s += ` and played to the end (${total} s)`;
     else s += ` and was still playing when I stopped`;
-    return s + '.';
+    s += '.';
+    // a browser voice is given its words as text: say them when they are not simply the caption (a guest's phrase)
+    const words = ls.map((l) => l.text).filter(Boolean).join(' ');
+    if (first.api === 'speech-synthesis' && words && (first.captionText == null || isJa(words) !== isJa(first.captionText))) s += ` The words given to the voice were ${q(words)}.`;
+    return s;
   };
   // captions
   for (const c of log.captions || []) {
@@ -109,6 +114,7 @@ function narrative(log, persona) {
     E.push({ t: c.from, step: c.step, kind: 'caption', text: s.trim(), shot: capShot(c), priority: 2 });
   }
   // other changing text of the lesson (hints, small windows), told once per step
+  const windows = (log.events || []).filter((e) => e.type === 'window' || e.type === 'guide');
   const told = new Set(),
     companions = new Set((log.captions || []).map((c) => c.companion).filter(Boolean));
   for (const x of log.texts || []) {
@@ -116,8 +122,9 @@ function narrative(log, persona) {
     if (told.has(key) || x.text.length < 3) continue;
     told.add(key);
     if (companions.has(x.text)) continue; // told with its caption
+    if (windows.some((w) => Math.abs(w.t - x.from) < 4 && w.text.includes(x.text.slice(0, 200)))) continue; // told with its window
     if (/^step\s*\d+\s*[·•:.\-–—]/i.test(x.text)) continue; // the section's own heading
-    if ((log.answers || []).some((a) => a.answer === x.text)) continue;
+    if ((log.answers || []).some((a) => a.answer === x.text || a.answer.split(' / ').includes(x.text))) continue;
     if (x.region && /close-?up/i.test(x.region)) continue; // told with its panel
     E.push({ t: x.from, step: x.step, kind: 'text', text: `${x.region ? `In the panel ${q(x.region)} I` : 'I'} saw the words ${q(x.text.length > 260 ? x.text.slice(0, 259) + '…' : x.text)}${x.fontPx < 12 ? ` (small: ${x.fontPx} px)` : ''}${x.to != null && x.seconds < 3 && x.endedBy !== 'me' ? `, for only ${round(x.seconds)} s` : ''}.`, priority: 3, fold: true });
   }
@@ -152,7 +159,7 @@ function narrative(log, persona) {
         let s = `I ${a.verb} ${a.label ? q(a.label) : ''}`.trim() + (a.why ? `, because ${a.why}` : '') + '.';
         if (a.dead) s += ' Nothing that I could see changed.';
         if (a.unreachable) s += ' I could not reach it.';
-        if (after.length && !/\?$/.test(a.label || '')) s += ' ' + speechFacts(after).replace(' with the caption', '').replace(/ \d+(\.\d+)? s after the caption/, '') + (after[0].text ? ` The words were ${q(after.map((l) => l.text).join(' '))}.` : '');
+        if (after.length && !/\?$/.test(a.label || '')) s += ' ' + speechFacts(after).replace(' with the caption', '').replace(/ \d+(\.\d+)? s after the caption/, '');
         E.push(Object.assign(base, { text: s, shot: a.shot, priority: a.dead ? 1 : 2 }));
         break;
       }
@@ -191,7 +198,7 @@ function narrative(log, persona) {
         E.push(Object.assign(base, { text: `A guide for guests opened. It read: ${q(e.text)}.`, priority: 1 }));
         break;
       case 'end':
-        E.push(Object.assign(base, { text: `The end card appeared. It read: ${q(e.text)}. Its buttons: ${e.controls.map(q).join(', ')}.`, priority: 1 }));
+        E.push(Object.assign(base, { text: `That window was the end of the lesson. Its buttons: ${e.controls.map(q).join(', ')}.`, priority: 1 }));
         break;
       case 'dead':
       default:
