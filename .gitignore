@@ -19,3 +19,6 @@ coverage/
 /NOTES.md
 .DS_Store
 Thumbs.db
+
+# Cloth bake working files (recorded inputs, intermediate results)
+/tools/cloth/work/

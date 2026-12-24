@@ -679,8 +679,10 @@ function updateFukusa(s, time) {
   updateFukusaInner(s, time);
   FUK_SETTLE.updMs += (typeof performance !== 'undefined' ? performance.now() : 0) - tu;
 }
+let fukusaTime = 0; // the step time of the last update (the cloth layer of 42-cloth.js is a function of it)
 function updateFukusaInner(s, time) {
   const cloth = O.fukusa;
+  fukusaTime = time;
   const two = typeof STEPS !== 'undefined' && s === STEPS[2];
   fukusaHandling = two && fukInWindow(time);
   fukusaFoldState(s, time, fukusaLowerObi);
@@ -1482,7 +1484,7 @@ function settleFukusa(S, dt, snap) {
   cloth.updateMatrix();
   fstQ.copy(cloth.quaternion);
   fstQi.copy(fstQ).invert();
-  const T = fukusaTarget,
+  const T = typeof clothBase === 'function' ? clothBase(fukusaTarget, fukusaTime) : fukusaTarget, // the fold chain, plus the baked cloth physics
     pos = fukusaPositions.array,
     n = FUK_MESH.n,
     D = FUK_DISP,
