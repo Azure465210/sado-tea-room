@@ -1,0 +1,48 @@
+{
+  "about": "Questionnaire for the Sado Tea Room lesson, given after the comprehension quiz (tools/participant/quiz.json). Three parts: the ten items of the System Usability Scale, ten items about this lesson, and three open questions. The same form is used for simulated personas and for real participants (docs/participant-questionnaire.md), so the two can be laid side by side.",
+  "scale": { "1": "Strongly disagree", "2": "Disagree", "3": "Neither agree nor disagree", "4": "Agree", "5": "Strongly agree" },
+  "sus": {
+    "name": "System Usability Scale (Brooke, 1996)",
+    "instruction": "For each statement, mark one number from 1 (strongly disagree) to 5 (strongly agree). 'The system' means the Sado Tea Room lesson you have just used. Answer every statement; if you cannot decide, mark 3.",
+    "items": [
+      { "id": "SUS1", "text": "I think that I would like to use this system frequently." },
+      { "id": "SUS2", "text": "I found the system unnecessarily complex." },
+      { "id": "SUS3", "text": "I thought the system was easy to use." },
+      { "id": "SUS4", "text": "I think that I would need the support of a technical person to be able to use this system." },
+      { "id": "SUS5", "text": "I found the various functions in this system were well integrated." },
+      { "id": "SUS6", "text": "I thought there was too much inconsistency in this system." },
+      { "id": "SUS7", "text": "I would imagine that most people would learn to use this system very quickly." },
+      { "id": "SUS8", "text": "I found the system very cumbersome to use." },
+      { "id": "SUS9", "text": "I felt very confident using the system." },
+      { "id": "SUS10", "text": "I needed to learn a lot of things before I could get going with this system." }
+    ],
+    "scoring": "Odd-numbered items (1, 3, 5, 7, 9): the item's contribution is the mark minus 1. Even-numbered items (2, 4, 6, 8, 10): the contribution is 5 minus the mark. Add the ten contributions (0 to 40) and multiply by 2.5. The result is the SUS score, from 0 to 100. It is not a percentage. As a rough guide from published studies, 68 is about average; report the score of each participant and the median of the group, not single items.",
+    "forSimulated": "A simulated persona has no feelings about the lesson. It answers each item as its persona would be expected to after the events recorded in its packet (stuck moments, dead clicks, how much it had to work out), and gives one sentence of evidence per item. A SUS score obtained this way is an ESTIMATE FROM RECORDED EVENTS. Report it as such, never as a usability score from users, and never average it together with scores from real participants."
+  },
+  "project": {
+    "instruction": "For each statement, mark one number from 1 (strongly disagree) to 5 (strongly agree). If a statement does not apply to you (for example, you had the voice switched off), write N/A.",
+    "items": [
+      { "id": "P1", "group": "seeing and following", "text": "I could see what the instructor's hands were doing.", "forSimulated": "From the screenshots and from the measured facts about hands hidden behind panels." },
+      { "id": "P2", "group": "seeing and following", "text": "I could follow how the fukusa (the silk cloth) is folded.", "forSimulated": "From the captions and screenshots of step 3: could the persona say, in order, what the hands do?" },
+      { "id": "P3", "group": "seeing and following", "text": "The voice was easy to hear.", "forSimulated": "A simulated persona cannot hear. Answer ONLY from the measured sound facts in the packet (loudness against normal speech level, lines cut off, lines not spoken) and say so; write N/A if the voice was off or only a browser voice was used." },
+      { "id": "P4", "group": "seeing and following", "text": "The pace suited me: I had time to read or hear each explanation before the next one came.", "forSimulated": "From the caption times against the persona's reading time, and from speech that was cut off." },
+      { "id": "P5", "group": "taking part", "text": "In “Your turn”, I always knew what to do next.", "forSimulated": "From the tasks in the packet: stuck moments, attempts without effect, instructions that named something not on screen." },
+      { "id": "P6", "group": "taking part", "text": "Whisking the tea felt like whisking.", "forSimulated": "A simulated persona cannot feel this. Write N/A and, if useful, one sentence on what the whisking task asked for and how it went." },
+      { "id": "P7", "group": "taking part", "text": "Drinking the tea felt like taking part, not just pressing buttons.", "forSimulated": "A simulated persona cannot feel this. Write N/A and, if useful, one sentence on what the drinking stages asked the guest to do (the packet lists every action)." },
+      { "id": "P8", "group": "learning", "text": "After this lesson I could behave correctly as a guest at a tea gathering.", "forSimulated": "From the persona's own quiz answers on the guest's part (D1 to D8) and from what its packet shows of 'Your turn'." },
+      { "id": "P9", "group": "learning", "text": "I could explain the steps of making the tea to a friend.", "forSimulated": "From the persona's own quiz answers on the host's part (M1 to M10)." },
+      { "id": "P10", "group": "enjoyment", "text": "I enjoyed the lesson.", "forSimulated": "A simulated persona cannot enjoy anything. Write N/A." }
+    ],
+    "scoring": "Report each item on its own: the median mark of the group and how many marked 1 or 2. For a short summary, average the items of a group per participant: seeing and following (P1 to P4), taking part (P5 to P7), learning (P8, P9), enjoyment (P10). Leave N/A answers out of an average and say how many there were. Do not add the project items to the SUS score."
+  },
+  "open": {
+    "instruction": "Answer in a sentence or two each.",
+    "items": [
+      { "id": "O1", "text": "What was the most confusing moment, and where in the lesson was it?" },
+      { "id": "O2", "text": "What was the best moment?" },
+      { "id": "O3", "text": "If you could change one thing, what would it be?" }
+    ],
+    "forSimulated": "Answer O1 and O3 from recorded moments in the packet and name the picture or the time. For O2, name the moment the persona got most out of by the evidence (for example the step it could retell best), and say that 'best' is an inference, not a feeling."
+  },
+  "order": "1. Use the lesson once, without help. 2. Quiz (no looking back at the lesson). 3. SUS. 4. The ten statements about this lesson. 5. The three open questions. Allow about 10 minutes for 2 to 5."
+}

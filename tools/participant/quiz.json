@@ -1,0 +1,232 @@
+{
+  "about": "Comprehension quiz for the Sado Tea Room lesson: 18 questions, 10 about MAKING the tea (the host's steps) and 8 about DRINKING it (the guest's manners). Every answer is said or shown by the lesson itself: in a spoken caption line of steps 1 to 8, in a step heading, or in an instruction of 'Your turn'. Nothing is asked that is only in a question drawer or in the settings. The same quiz is used for simulated personas (who know only their packet) and for real participants (docs/participant-questionnaire.md).",
+  "sources": "src/data/shizue-script.json and src/data/ifu-script.json (caption lines; guestIntro, whiskDone and guestDrink for 'Your turn'), and the PHASES and DRINK arrays in src/js/70-guest.js (the same instructions as fallbacks, and the button labels). 'Line' counts the caption lines of a step from 1.",
+  "builds": {
+    "A": "origin/main (the live site). Step 3 has 5 caption lines.",
+    "B": "origin/tea-room-update at 5306972. Step 3 has 8 caption lines (the fukusa fold is told gesture by gesture).",
+    "note": "Only step 3 differs between the builds. All other caption lines, and the whole of 'Your turn', are word for word the same in A and B. Shizue and Urone If say the same facts in their own words; where the wording matters for a key, both are quoted."
+  },
+  "howToGive": "Give the question and the options only (never 'key', 'keyText', 'taught' or 'differs'). Ask for one letter per question, or the order for M1. 'e' (the lesson did not show me this) is always allowed and scores 0; it is counted separately, because it tells you what a participant did not see rather than what they got wrong.",
+  "scoring": "1 point per question, 18 in all: 10 for making, 8 for drinking. M1 scores 1 only if all five are in the right order. Where 'keys' gives one key per build, score against the build the participant used. Where 'notTaught' names a build and instructor, leave the question out for those participants and score them out of 17. Report three numbers: making out of 10, drinking out of 8, and how many times 'e' was chosen.",
+  "questions": [
+    {
+      "id": "M1",
+      "part": "making",
+      "topic": "the order of the host's steps",
+      "question": "Put these five things the host does into the order in which the lesson shows them: (1) adds the matcha, (2) pours hot water onto the matcha, (3) purifies the tea container and the scoop with the fukusa, (4) warms the bowl, (5) whisks.",
+      "type": "order",
+      "options": { "a": "3, 4, 1, 2, 5", "b": "4, 3, 1, 2, 5", "c": "3, 1, 4, 2, 5", "d": "4, 1, 2, 3, 5", "e": "The lesson did not show me this." },
+      "key": "a",
+      "keyText": "Purify the tools, warm the bowl, add matcha, pour hot water, whisk.",
+      "taught": [
+        { "where": "the headings of steps 3 to 7: 'Step 3 · Purify the tools', 'Step 4 · Warm the bowl', 'Step 5 · Add matcha', 'Step 6 · Pour hot water', 'Step 7 · Whisk'", "builds": ["A", "B"], "instructors": ["shizue", "ifu"] },
+        { "where": "the end card's list: 3. Purifying the utensils, 4. Warming the bowl, 5. Matcha, one scoop and a half, 6. Hot water, 7. Whisking", "builds": ["A", "B"], "instructors": ["shizue", "ifu"] }
+      ]
+    },
+    {
+      "id": "M2",
+      "part": "making",
+      "topic": "the fukusa",
+      "question": "Where does the host keep the fukusa (the silk cloth) before using it?",
+      "options": { "a": "Folded on the tatami beside the kettle", "b": "In the obi (the sash of the kimono)", "c": "Inside the tea bowl", "d": "On the lid of the kettle", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "In the obi: the host draws it from the obi.",
+      "taught": [
+        { "where": "step 3, line 2", "builds": ["B"], "instructors": ["shizue"], "words": "My left hand draws the fukusa from my obi; my right lifts the far corner until the diagonal stands upright." },
+        { "where": "step 3, line 2", "builds": ["B"], "instructors": ["ifu"], "words": "My left hand draws the fukusa from the obi; my right pinches the far corner and lifts until the diagonal stands straight." },
+        { "where": "step 3, line 2", "builds": ["A"], "instructors": ["shizue"], "words": "I take the fukusa from my obi, already folded diagonally into a triangle, and hold its corners." }
+      ],
+      "notTaught": [{ "build": "A", "instructor": "ifu", "why": "In build A, Urone If's step 3 begins 'Start with the fukusa already folded diagonally into a triangle' and never says where it comes from. The avatar still draws it from the obi, so a participant may have seen it; it is not said." }]
+    },
+    {
+      "id": "M3",
+      "part": "making",
+      "topic": "folding the fukusa",
+      "question": "While folding the fukusa, what does the host do with the right index finger?",
+      "options": { "a": "Creases the tail of the folded cloth", "b": "Points at the guest", "c": "Draws a straight line across the cloth, then tucks the tail under", "d": "Holds the corner of the cloth against the knee", "e": "The lesson did not show me this." },
+      "keys": { "A": "a", "B": "c" },
+      "keyText": "Build A: creases the tail. Build B: draws a line across (the stroke 一), then tucks or curls the tail under.",
+      "differs": "between builds: the fold was rewritten for build B. In B, answer 'a' is not what the lesson says; in A, answer 'c' is not said.",
+      "taught": [
+        { "where": "step 3, line 3", "builds": ["A"], "instructors": ["shizue"], "words": "I tuck the loose edge, fold over my left thumb, and crease the tail with my right index finger." },
+        { "where": "step 3, line 3", "builds": ["A"], "instructors": ["ifu"], "words": "Tuck the loose edge, fold over the left thumb, and crease the tail with the right index finger." },
+        { "where": "step 3, line 4", "builds": ["B"], "instructors": ["shizue"], "words": "I fold it in half over my thumb. My index finger draws a line, then tucks the tail under." },
+        { "where": "step 3, line 4", "builds": ["B"], "instructors": ["ifu"], "words": "I fold it in half around my thumb, draw the stroke 一 with my index finger, and curl the end under like つ." }
+      ]
+    },
+    {
+      "id": "M4",
+      "part": "making",
+      "topic": "the wipes",
+      "question": "Which two utensils does the host wipe with the folded fukusa, and how many wipes does the second one get?",
+      "options": { "a": "The bowl and the whisk; two wipes", "b": "The tea container (natsume) and the bamboo scoop (chashaku); three wipes", "c": "The ladle and the kettle lid; one wipe", "d": "The tea container (natsume) and the whisk; three wipes", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "The natsume (its lid) and the chashaku; the scoop gets three wipes.",
+      "taught": [
+        { "where": "step 3, lines 5 and 7", "builds": ["B"], "instructors": ["shizue"], "words": "Now the tea container, the natsume: I wipe the lid. / Then the bamboo scoop, the chashaku: three wipes." },
+        { "where": "step 3, lines 5 and 7", "builds": ["B"], "instructors": ["ifu"], "words": "Next, the natsume. I hold it in my left hand and wipe the lid in the shape of こ. / Then the bamboo scoop, the chashaku: three wipes." },
+        { "where": "step 3, lines 3 and 4", "builds": ["A"], "instructors": ["shizue"], "words": "Then I wipe the tea container, the natsume. / Then the bamboo scoop, the chashaku: three wipes along it." },
+        { "where": "step 3, lines 3 and 4", "builds": ["A"], "instructors": ["ifu"], "words": "The folded pad is ready for the natsume. / Next, the bamboo scoop, the chashaku: three wipes along it." }
+      ]
+    },
+    {
+      "id": "M5",
+      "part": "making",
+      "topic": "why the tools are wiped",
+      "question": "The utensils are already clean. Why does the host wipe them in front of the guest?",
+      "options": { "a": "To dry them after washing", "b": "To warm them before the tea is made", "c": "To calm the mind and to show respect to the guest", "d": "To remove tea powder left from the last guest", "e": "The lesson did not show me this." },
+      "key": "c",
+      "keyText": "To calm the host's mind (heart) and to show respect to (to honour) the guest.",
+      "taught": [
+        { "where": "step 3, last line (line 8 in B, line 5 in A)", "builds": ["A", "B"], "instructors": ["shizue"], "words": "They are already clean. This is to calm my mind and to show respect to you." },
+        { "where": "step 3, last line", "builds": ["B"], "instructors": ["ifu"], "words": "They are clean to begin with. I wipe them to calm my heart and to honour you." },
+        { "where": "step 3, last line", "builds": ["A"], "instructors": ["ifu"], "words": "They are quite clean already. I wipe them to calm my own mind, and to show my respect for you." }
+      ]
+    },
+    {
+      "id": "M6",
+      "part": "making",
+      "topic": "warming the bowl",
+      "question": "The host warms the bowl with hot water. Where does that water go afterwards?",
+      "options": { "a": "Back into the kettle", "b": "Into the waste bowl (kensui), on the host's left", "c": "It stays in the bowl for the tea", "d": "Onto the cloth", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "Into the waste bowl, the kensui, on the host's left.",
+      "taught": [
+        { "where": "step 4, line 5", "builds": ["A", "B"], "instructors": ["shizue"], "words": "Then I pour the water into the waste bowl, the kensui, on my left." },
+        { "where": "step 4, line 5", "builds": ["A", "B"], "instructors": ["ifu"], "words": "Then the water goes into the waste bowl, the kensui, on my left." }
+      ]
+    },
+    {
+      "id": "M7",
+      "part": "making",
+      "topic": "scooping",
+      "question": "How much matcha goes into the bowl for thin tea?",
+      "options": { "a": "Half a scoop", "b": "One scoop", "c": "One scoop and a half", "d": "Three scoops", "e": "The lesson did not show me this." },
+      "key": "c",
+      "keyText": "One scoop, then half a scoop: one and a half.",
+      "taught": [{ "where": "step 5, line 2 (and the end card: 'Matcha, one scoop and a half')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "One scoop of matcha, and then half a scoop. One and a half for thin tea." }]
+    },
+    {
+      "id": "M8",
+      "part": "making",
+      "topic": "water",
+      "question": "The host takes one full ladle of hot water for the tea. How much of it goes into the bowl, and what happens to the rest?",
+      "options": { "a": "All of it goes into the bowl", "b": "Only part of it goes into the bowl; the rest goes back into the kettle", "c": "Half goes into the bowl; the rest goes into the waste bowl", "d": "Only part of it goes into the bowl; the rest is poured over the whisk", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "Only part of it (about sixty millilitres); the rest goes back into the kettle.",
+      "taught": [
+        { "where": "step 6, lines 1 to 3", "builds": ["A", "B"], "instructors": ["shizue"], "words": "One ladle of hot water from the kettle, but I pour only part of it into the bowl. / About sixty millilitres. Too much water makes it watery. / The rest goes back into the kettle, so nothing is wasted." },
+        { "where": "step 6, lines 1 to 3", "builds": ["A", "B"], "instructors": ["ifu"], "words": "One ladle of hot water from the kettle, but I pour only part of it into the bowl. / About sixty millilitres. Too much, and it turns watery. / The rest goes back into the kettle. Not a single drop is wasted." }
+      ]
+    },
+    {
+      "id": "M9",
+      "part": "making",
+      "topic": "whisking",
+      "question": "How does the host move the whisk, and how does the whisking end?",
+      "options": { "a": "In slow circles the whole time, then the whisk is tapped on the rim", "b": "Up and down with the whole arm, then the whisk is left in the bowl", "c": "In quick strokes from the wrist, like writing the letter M; at the end a slow circle, and the whisk is lifted from the centre", "d": "In quick circles, like writing the letter O; at the end the whisk is lifted from the edge", "e": "The lesson did not show me this." },
+      "key": "c",
+      "keyText": "Quick strokes from the wrist, as if writing the letter M; at the end a slow circle and the whisk is lifted from the centre.",
+      "taught": [
+        { "where": "step 7, lines 1 and 3", "builds": ["A", "B"], "instructors": ["shizue"], "words": "My left hand steadies the bowl. I move the whisk with my wrist in quick strokes, as if I were writing the letter M. / At the end I move slowly in a circle and lift the whisk from the centre." },
+        { "where": "step 7, lines 1 and 3", "builds": ["A", "B"], "instructors": ["ifu"], "words": "Now I whisk. My left hand holds the bowl; the whisk moves quickly from the wrist, as if writing the letter M. / At the end I move slowly in a circle and lift the whisk from the centre." }
+      ]
+    },
+    {
+      "id": "M10",
+      "part": "making",
+      "topic": "serving the bowl",
+      "question": "Before the host sets the bowl down for the guest, how is it turned, and why?",
+      "options": { "a": "Clockwise twice, a quarter turn each time, so that the front of the bowl faces the guest", "b": "Anticlockwise once, so that the front of the bowl faces the host", "c": "Clockwise three times, so that the tea is mixed", "d": "It is not turned", "e": "The lesson did not show me this." },
+      "key": "a",
+      "keyText": "Clockwise twice, a quarter turn each time, so that the front faces the guest.",
+      "taught": [{ "where": "step 8, line 2", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "I turn it clockwise twice, a quarter turn each time, so (that) the front faces you." }]
+    },
+    {
+      "id": "D1",
+      "part": "drinking",
+      "topic": "the sweet first",
+      "question": "Which does the guest have first, the sweet or the tea, and when should the sweet be finished?",
+      "options": { "a": "The tea first; the sweet is eaten afterwards", "b": "The sweet first; it should be finished before the tea is served", "c": "The sweet and the tea together, a bite and a sip in turn", "d": "The sweet first; half of it is kept for after the tea", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "The sweet first, finished before the tea is served.",
+      "taught": [
+        { "where": "step 1, line 3, and step 2, line 2", "builds": ["A", "B"], "instructors": ["shizue"], "words": "First a sweet, then the tea. / Set one on your kaishi paper. Use the kuromoji pick to cut it into bites, and finish the sweet before I serve the tea." },
+        { "where": "step 1, line 3, and step 2, line 2", "builds": ["A", "B"], "instructors": ["ifu"], "words": "A sweet first, then the tea. / Take one onto your kaishi paper and cut it with the kuromoji pick. Do finish it before the tea arrives." }
+      ]
+    },
+    {
+      "id": "D2",
+      "part": "drinking",
+      "topic": "the guest's greeting",
+      "question": "In 'Your turn', how does the guest greet the host at the start?",
+      "options": { "a": "Opens the fan and waves it once", "b": "Lays the closed fan in front of the knees and bows", "c": "Claps the hands twice and bows", "d": "Hands the fan to the host", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "The closed fan is laid in front of the knees, and the guest bows to the host.",
+      "taught": [{ "where": "'Your turn', first instruction (button 'Greet with the fan')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "You are the guest now. First the greeting: lay your closed fan in front of your knees and bow to the host." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    },
+    {
+      "id": "D3",
+      "part": "drinking",
+      "topic": "the words said",
+      "question": "What does the guest say when receiving the bowl, and what does it mean?",
+      "options": { "a": "'Itadakimasu': let us eat", "b": "'Otemae chōdai itashimasu': I gratefully receive your tea", "c": "'Gochisōsama deshita': thank you for the tea", "d": "'Osaki ni': excuse me for going first", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "'Otemae chōdai itashimasu': I gratefully receive your tea.",
+      "taught": [{ "where": "'Your turn', drinking, first instruction (button 'Bow')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "First, bow to the host and say: 'Otemae chōdai itashimasu' – I gratefully receive your tea." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    },
+    {
+      "id": "D4",
+      "part": "drinking",
+      "topic": "lifting the bowl",
+      "question": "With which hand does the guest pick the bowl up, and where does it rest?",
+      "options": { "a": "With the left hand; it rests on the right palm", "b": "With both hands; it rests on the knees", "c": "With the right hand; it rests on the left palm", "d": "With the right hand; it stays in the right hand", "e": "The lesson did not show me this." },
+      "key": "c",
+      "keyText": "Picked up with the right hand, rested on the left palm, and raised a little in thanks.",
+      "taught": [{ "where": "'Your turn', drinking, second instruction (button 'Lift the bowl')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "Pick the bowl up with your right hand, rest it on your left palm, and raise it a little in thanks." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    },
+    {
+      "id": "D5",
+      "part": "drinking",
+      "topic": "turning the bowl",
+      "question": "Before drinking, which way does the guest turn the bowl, how far, and why?",
+      "options": { "a": "Anticlockwise, one full turn, to cool the tea", "b": "Clockwise, two small turns, so as not to drink from the front of the bowl", "c": "Clockwise, half a turn, so that the front faces the host", "d": "The guest does not turn it", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "Clockwise, two small turns, so that the lips do not touch the front.",
+      "taught": [
+        { "where": "'Your turn', drinking, third instruction (button 'Turn it')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "Turn the bowl clockwise, two small turns, so that you do not drink from its front." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." },
+        { "where": "step 8, line 3", "builds": ["A", "B"], "instructors": ["shizue"], "words": "Before you drink, turn it clockwise as I did, so your lips do not touch the front." }
+      ]
+    },
+    {
+      "id": "D6",
+      "part": "drinking",
+      "topic": "the sips",
+      "question": "In about how many sips is the tea drunk, and what does the guest do on the last one?",
+      "options": { "a": "One long sip; nothing special", "b": "About three sips; a small slurp on the last one tells the host you have finished", "c": "About three sips; the bowl is tapped on the mat after the last one", "d": "About ten small sips; a bow after each", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "About three sips; on the last sip a small slurp tells the host you have finished.",
+      "taught": [{ "where": "'Your turn', drinking, fourth instruction (buttons 'Sip 1 of 3', 'Sip 2 of 3', 'Last sip (slurp)')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "Drink in about three sips. On the last sip, a small slurp tells the host you have finished." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    },
+    {
+      "id": "D7",
+      "part": "drinking",
+      "topic": "wiping the rim and turning back",
+      "question": "What does the guest do with the bowl right after the last sip?",
+      "options": { "a": "Wipes the rim where the lips touched with thumb and finger, wipes the fingers on the kaishi, then turns the bowl back so that its front faces the guest again", "b": "Rinses the bowl with hot water and turns it upside down", "c": "Wipes the whole bowl with the fukusa and hands it back at once", "d": "Turns the bowl so that its front faces the host and puts it down", "e": "The lesson did not show me this." },
+      "key": "a",
+      "keyText": "Wipe the rim with thumb and finger, wipe the fingers on the kaishi, then turn the bowl back so that its front faces you.",
+      "taught": [{ "where": "'Your turn', drinking, fifth and sixth instructions (buttons 'Wipe the rim', 'Turn it back')", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "Wipe the rim where your lips touched with your thumb and finger, then wipe your fingers on your kaishi. / Turn the bowl back, so that its front faces you again." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    },
+    {
+      "id": "D8",
+      "part": "drinking",
+      "topic": "admiring the bowl and giving it back",
+      "question": "What is 'haiken', and what does the guest say when handing the bowl back?",
+      "options": { "a": "Haiken is the last sip; the guest says 'Otemae chōdai itashimasu'", "b": "Haiken is looking closely at the bowl (its shape, glaze and foot) after setting it down; the bowl goes back with its front to the host and the guest says 'Gochisōsama deshita'", "c": "Haiken is the bow at the start; the guest says nothing when handing the bowl back", "d": "Haiken is wiping the rim; the guest says 'Yoroshiku onegai itashimasu'", "e": "The lesson did not show me this." },
+      "key": "b",
+      "keyText": "Haiken: the bowl is set down and looked at closely (shape, glaze, foot). It is handed back with its front to the host, with the words 'Gochisōsama deshita' (thank you for the tea).",
+      "taught": [{ "where": "'Your turn', drinking, seventh and eighth instructions (buttons 'Place and admire', 'Thank the host'); the end card repeats 'Gochisōsama deshita · Thank you for the tea.'", "builds": ["A", "B"], "instructors": ["shizue", "ifu"], "words": "Set it down outside the edge of your mat and look at it closely: the shape, the glaze, the foot. This is called haiken. / When you hand the bowl back, turn its front to the host and say 'Gochisōsama deshita': thank you for the tea." , "wording": "Shizue's words; Urone If says the same thing in slightly different words." }]
+    }
+  ]
+}
