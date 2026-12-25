@@ -148,7 +148,7 @@ async function openPage(b, size, teacher, reducedMotion) {
           const d = q.distanceTo(cam.position);
           ray.set(cam.position, q.clone().sub(cam.position).divideScalar(d));
           ray.far = d - 0.004;
-          const h = ray.intersectObject(S.closeup.scene(), true).find((h) => h.object.isMesh && shown(h.object) && !under(h.object, o) && h.object.userData.biteX === undefined && !(h.object.material.transparent && h.object.material.opacity < 0.5));
+          const h = ray.intersectObject(S.closeup.scene(), true).find((h) => h.object.isMesh && shown(h.object) && !under(h.object, o) && h.object.userData.biteX === undefined && !(o.userData.biteX !== undefined && under(h.object, S.O.kuromoji)) && !(h.object.material.transparent && h.object.material.opacity < 0.5));
           if (h) {
             let x = h.object;
             while (x && !x.userData.name) x = x.parent;
@@ -208,9 +208,12 @@ async function hands(p, afterAvatar) {
 async function guest(p) {
   const out = {};
   // look at the task's item n times, dt seconds apart (0: as it is), without drawing in between
-  const look = async (task, item, n, dt) => {
-    const rows = await p.evaluate(
-      ([item, n, dt]) => {
+  // `until`: stop as soon as this phase begins (in the same call: the page goes on by itself between two calls)
+  const look = async (task, item, n, dt, until = 99) => {
+    const tasks = [].concat(task),
+      items = [].concat(item);
+    const found = await p.evaluate(
+      ([items, n, dt, until]) => {
         const S = window.__sado,
           O = S.O,
           pieces = () => {
@@ -219,19 +222,26 @@ async function guest(p) {
             O.bowl.parent.traverse((m) => m.isMesh && m.visible && m.userData.biteX !== undefined && all.push(m));
             return O.sweets[0].visible ? [O.sweets[0]] : all;
           };
-        const rows = [];
+        const rows = items.map(() => []);
         for (let k = 0; k < n; k++) {
           if (dt) S.tick(dt);
-          for (const o of item === 'sweet' ? pieces() : [O[item]]) rows.push(window.__framing.item(o));
+          if (S.dbg().phase >= until) return { rows, over: true };
+          items.forEach((item, i) => {
+            for (const o of item === 'sweet' ? pieces() : [O[item]]) rows[i].push(window.__framing.item(o));
+          });
         }
-        return rows;
+        return { rows, over: false };
       },
-      [item, n, dt],
+      [items, n, dt, until],
     );
-    const t = (out[task] = out[task] || tally());
-    t.item = item;
-    t.least = Math.min(t.least === undefined ? 1 : t.least, ...rows.map((r) => r.seen));
-    for (const r of rows) add(t, r.seen < 0.5 ? r.by : null, r.seen < 1);
+    tasks.forEach((task, i) => {
+      const rows = found.rows[i],
+        t = (out[task] = out[task] || tally());
+      t.item = items[i];
+      t.least = Math.min(t.least === undefined ? 1 : t.least, ...rows.map((r) => r.seen));
+      for (const r of rows) add(t, r.seen < 0.5 ? r.by : null, r.seen < 1);
+    });
+    return found.over;
   };
   const press = () => p.evaluate(() => document.getElementById('drink').click());
   await p.evaluate(() => (window.__sado.go(7), window.__sado.tick(1), window.__sado.go(8)));
@@ -244,11 +254,7 @@ async function guest(p) {
   }
   await look('sweet: waiting', 'sweet', 8, 1);
   await press();
-  for (let k = 0; k < 120 && (await p.evaluate(() => window.__sado.dbg().phase)) < 2; k++) {
-    await look('sweet: cut and eaten', 'sweet', 1, 0.2);
-    await look('sweet: the paper', 'kaishi', 1, 0);
-    await look('sweet: the pick', 'kuromoji', 1, 0);
-  }
+  for (let k = 0; k < 24; k++) if (await look(['sweet: cut and eaten', 'sweet: the paper', 'sweet: the pick'], ['sweet', 'kaishi', 'kuromoji'], 5, 0.2, 2)) break;
   await look('whisking: the bowl', 'bowl', 8, 1);
   await look('whisking: the whisk', 'chasen', 1, 0);
   for (let k = 0; k < 200 && !(await p.evaluate(() => !!document.getElementById('drink'))); k++) {

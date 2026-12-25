@@ -62,6 +62,7 @@ function animateSweetCut(done) {
     ui.meterText.textContent = 'Press and draw the kuromoji through the sweet.';
     const blade = 0.72;
     movePick([x, PAPER_TOP + SWEET_HEIGHT + 0.008, SWEET_Z - 0.006], blade, 0.55, () => {
+      if (x < 0) GUEST_VIEWS.cut(); // the pick has come to the sweet: closer to the paper
       movePick([x, PAPER_TOP + 0.002, SWEET_Z - 0.006], blade, 0.60, () => {
         movePick([x, PAPER_TOP + 0.002, SWEET_Z + 0.026], blade, 0.28, () => {
           reveal();
@@ -95,7 +96,6 @@ function animateSweetCut(done) {
   tween(O.kaishi, { pos: [0, 0.003, SWEET_Z], rot: [0, 0, 0], arc: 0.025 }, 0.75, () => {
     stage.attach(sweet);
     tween(sweet, { pos: [0, PAPER_TOP, SWEET_Z], arc: 0.11 }, 0.92, () => {
-      GUEST_VIEWS.cut(); // the dish has done its part: closer to the paper
       cut(-SWEET_CUT, () => {
         sweet.visible = false;
         pieces.left.visible = pieces.joined.visible = true;

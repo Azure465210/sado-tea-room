@@ -34,6 +34,7 @@ On iPhone and iPad, iOS 16.4 and later play the narration in silent mode. Older 
 
 ### Main page modules (`src/js/`)
 - **`00-setup.js`:** renderer, scene, lights, cameras. The stage is mirrored (`MIRROR`) so the kettle is on the host's left.
+- **`01-framing.js`:** the main camera keeps the action in the free band above the caption box (see "Framing" below).
 - **`05-teachers.js`:** `TEACHERS`, `TEACHER`, and the helpers `teacherLines(i)`,
   `teacherQs(i)`, `teacherSays(key, k, fallback)`. The choice comes from `#teacher=<id>`, then localStorage `sado.teacher`.
 - **`06-tts.js`:** Shizue's bilingual recordings, browser Web Speech, and optional local voice engines. Includes voice profiles, the sentence queue, `yomi` text, and engine status. It also runs the narration output: one AudioContext, a keep-alive while the voice is on, clips decoded ahead and levelled, and the Voice volume.
@@ -89,6 +90,9 @@ node tools/audio-probe.js dist/sado-tea-room.html --steps            # every ste
 node tools/audit.js dist/sado-tea-room.html --teacher ifu            # bone lengths constant, reach shortfall 0.0 cm
 ```
 ```bash
+node tools/framing-test.js --browser dist/sado-tea-room.html         # nothing important behind the caption box: the host's hands in steps 1–8, the item in use in step 9, taps and the whisk under the pointer; 4 screen sizes, both teachers (--size and --teacher run a part)
+```
+```bash
 node tools/check-script.js src/data/ifu-script.json                  # script schema and timing check
 ```
 ```bash
@@ -99,10 +103,20 @@ Each flow test takes about 4–5 minutes on a slow CPU. Debug hooks: `window.__s
 
 Shizue's recordings are made with `tools/render-shizue-en.py` (Kokoro) and `tools/render-shizue-ja.mjs` (a local VOICEVOX engine). The header of each file lists its commands. Both set every clip to −16 LUFS and encode it as MP3, 48 kbps, 24 kHz; `--only-missing` renders only the lines that have no clip yet. The Japanese clips were made with VOICEVOX 0.26.2, style 14.
 
+## Framing
+The caption box, the questions and the buttons cover the lower part of the canvas: 35 to 45 % of a laptop screen, more on a phone on its side. So the main camera does not centre its subject in the canvas, but in the **free band** between the header and those panels (`01-framing.js`).
+
+- **All views.** The centre of projection moves to the middle of the band (`camera.setViewOffset`), in every view and while the learner drags or zooms. Taps, the whisk under the pointer and the close-up card's placement use the same camera, so they agree with what is seen. The gesture close-up card has its own camera and is not affected.
+- **Views with a subject.** `frameOn(points, theta, phi, { r: [nearest, furthest] })` finds the target and distance at which all the points stand in the band. The Guest seat, the Overhead view, Close-up between gestures and every task of the guest part work this way. Where the furthest distance is still too near, the lowest points win: hands and utensils are low. Master's view cannot step back out of her head, so its lens widens a little instead.
+- **When the panels change.** A caption that grows moves the picture at once, gently; one that shrinks gives the room back after 6 s, so the picture does not bob from line to line. With reduced motion the picture cuts. Once the learner has moved the camera, only its centre keeps to the band.
+- **Views opened by the page.** *Watch avatar* and the pose pictures of step 3, and the guest part, open their own view. The next step has the learner's own view again.
+- **Phones on their side.** The questions and the buttons share one row there, so that more of the room stays free.
+- **Limit.** The band is measured top to bottom only. A panel opened at the left (Key gestures, Guest guide) or the close-up card at the right does not move the picture sideways.
+
 ## Gesture close-ups
 A teacher asked for a close-up of the important gestures at each stage. The lesson makes them from its own animation (a second camera on the same scene), so they are always in step with the main view, for both teachers, and need no video files.
 
-- **Inset.** Each host step lists its key gestures (`gestures` in `40-choreography.js`: a time window, the points to frame, a camera, the title, the Japanese term, rōmaji and a one-sentence how-to; 40 gestures, 35 of them "core"). While the lesson is inside a core gesture's window, a small card in a free corner shows that gesture from its own camera, with motion trails for the こ wipe, the scoop wipes and the final whisk circle. The "–" button turns it into a chip for the rest of the step. The **Close-up** camera button opens the active gesture's camera in the main view; in step 3 between gestures it opens the folding camera (the hanging cloth face-on), framed above the caption box.
+- **Inset.** Each host step lists its key gestures (`gestures` in `40-choreography.js`: a time window, the points to frame, a camera, the title, the Japanese term, rōmaji and a one-sentence how-to; 40 gestures, 35 of them "core"). While the lesson is inside a core gesture's window, a small card in a free corner shows that gesture from its own camera, with motion trails for the こ wipe, the scoop wipes and the final whisk circle. The "–" button turns it into a chip for the rest of the step. The **Close-up** camera button opens the active gesture's camera in the main view and stays with the gestures as they come; where none is due for a while it shows her hands and the utensils. Pressed in step 3 between gestures it opens the folding camera (the hanging cloth face-on) for the whole step.
 - **Replay slowly.** Press the picture, the chip, a card of the list or key **C**. The gesture replays in the main view at ×0.5 (or ×0.25), smooth and silent, with Pause, Again, Loop, a second "Posture" view for the bows, and **Back to lesson**. The lesson then returns exactly to where it was (time, line, caption, camera, Master's view); a line the replay cut off is said again. Next, Back, Repeat, the step pills and the pose pictures end a replay and do their own work.
 - **Key gestures list.** The header's **Gestures** button (key **G**) lists the step's gestures as cards, each with a still made from the scene. A card replays its gesture. Extra gestures (lighter frame) appear only here.
 - **Guest part (step 9).** It has no timeline and the guest has no hands yet, so its cards follow the guest's stages instead: a flipbook of the host's own demonstration ("As Shizue-sensei did it"), the guest's own bowl with a clockwise arrow and its front marked, or a drawing (wiping the rim). The cards never change the scene, so the guest's progress is untouched. All of it lives in `58-closeup-guest.js` behind the `closeupGuest` interface; a stage's `content.type` in `GUEST_CLOSEUPS` picks its kind of picture from `CUG_KINDS`, so one stage at a time can be given another kind later.
