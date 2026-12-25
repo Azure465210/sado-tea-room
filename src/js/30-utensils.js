@@ -114,12 +114,13 @@
     t.repeat.set(1 / (U1 - U0), 1 / (V1 - V0));
     t.offset.set(-U0 / (U1 - U0), -V0 / (V1 - V0));
     glaze.map = t;
+    // (the step: seen small, the texture's coarse levels would leave a pale spot in the middle of the bowl)
     glaze.onBeforeCompile = (shader) => {
       shader.uniforms.frontGlow = frontGlow;
       shader.fragmentShader = shader.fragmentShader
         .replace('void main() {', 'uniform float frontGlow;\nvoid main() {')
         .replace('#include <map_fragment>', '')
-        .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec4 drip = texture2D( map, vUv );\n\tdiffuseColor.rgb = diffuseColor.rgb * ( 1.0 - drip.a ) + drip.rgb;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\n\tvec4 drip = texture2D( map, vUv );\n\tdrip *= step( - 0.02, vUv.y ) * step( vUv.y, 1.02 );\n\tdiffuseColor.rgb = diffuseColor.rgb * ( 1.0 - drip.a ) + drip.rgb;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += frontGlow * drip.a * vec3( 1.0, 0.69, 0.125 );');
     };
     glaze.customProgramCacheKey = () => 'chawan-drip';
