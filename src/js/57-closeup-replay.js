@@ -51,12 +51,14 @@ function rpSnapshot() {
     motion,
     masterView,
     busy: !!TTS.busy, // a line was being said: it is said again on the way back
-    cam: { target: cam.target.clone(), theta: cam.theta, phi: cam.phi, r: cam.r, fov: cam.fov, goal: cg ? { target: cg.target.clone(), theta: cg.theta, phi: cg.phi, r: cg.r } : null },
+    cam: { target: cam.target.clone(), theta: cam.theta, phi: cam.phi, r: cam.r, fov: cam.fov, goal: cg ? { target: cg.target.clone(), theta: cg.theta, phi: cg.phi, r: cg.r } : null, subject: cam.subject },
+    band: { ...VIEW },
     camPressed: RP.camBtns.map((b) => b.getAttribute('aria-pressed')),
     prog: ui.prog.style.width,
     hint: ui.hint.textContent,
     mainG: CU.mainG,
     mainFold: CU.mainFold,
+    mainClose: CU.mainClose,
   };
 }
 function rpVisible(el) {
@@ -102,6 +104,8 @@ function rpPlay(g, opener) {
   RP.bar.hidden = false;
   rpUI();
   rpCaption();
+  cam.subject = null; // the replay's own camera now; the lesson's view comes back with the lesson
+  if (cam.goal) cam.goal = { ...cam.goal, target: cam.goal.target.clone() };
   cam.theta = rpPreset().theta + rpWrap(cam.theta - rpPreset().theta); // the short way round
   rpCamera();
   CU.live.textContent = `Slow replay of ${g.title}, about ${Math.round(rpSeconds(g, RP.rate))} seconds. Press Escape to return.`;
@@ -132,6 +136,7 @@ function rpCamera() {
     cam.phi = p.phi;
     cam.r = p.r;
     cam.goal = null;
+    VIEW.fov = cam.lens;
     return;
   }
   if (!cam.goal) cam.goal = { target: new THREE.Vector3(), theta: 0, phi: 0, r: 0 };
@@ -185,6 +190,7 @@ function rpStop(restore, quiet) {
   paused = S.paused;
   CU.mainG = S.mainG;
   CU.mainFold = S.mainFold;
+  CU.mainClose = S.mainClose;
   RP.camBtns.forEach((b, k) => b.setAttribute('aria-pressed', S.camPressed[k]));
   // the camera goes back the way it came (a cut with reduced motion)
   cam.fov = S.cam.fov;
@@ -196,8 +202,13 @@ function rpStop(restore, quiet) {
     cam.theta = S.cam.theta;
     cam.phi = S.cam.phi;
     cam.r = S.cam.r;
+    VIEW.fov = cam.lens;
     cam.goal = S.cam.goal ? { ...S.cam.goal, target: S.cam.goal.target.clone() } : null;
   } else cam.goal = { target: back.target.clone(), theta: back.theta, phi: back.phi, r: back.r };
+  cam.subject = S.cam.subject;
+  VIEW.done = cam.goal;
+  VIEW.slow = 0;
+  if (VIEW.H === S.band.H) Object.assign(VIEW, { top: S.band.top, bottom: S.band.bottom, wait: 0 }); // the caption that comes back needs what it needed before
   ui.hint.textContent = S.hint;
   ui.prog.style.width = S.prog;
   showLine(S.displayedLine); // the lesson's caption again (a control that ended the replay then shows its own)

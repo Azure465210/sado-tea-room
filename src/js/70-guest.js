@@ -89,6 +89,26 @@ function setGlow(o) {
     glow = o;
   }
 }
+// ---- the guest's view of each task: everything the task needs, in the free band above the caption (frameOn, 01-framing) ----
+// Stage coordinates in metres, like O.*.position; the guest sits at +z and looks towards the host.
+const FAN = { home: [-0.12, 0, 1.05], down: [0, 0, 0.98], half: 0.085 }, // where the fan waits and where it is laid
+  PAPER = [0, 0, 0.88]; // the paper with the sweet, in front of the guest (SWEET_Z, 71-sweet-cut)
+const GUEST_VIEWS = {
+  // the fan, the place in front of the knees and the host who is greeted
+  greet: () => frameOn([[0, 1.0, -0.05], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02], [0.2, 0.3, 0.1], [-0.2, 0.3, 0.1]], 0, 1.12, { r: [1.4, 3.2] }),
+  // the fan is laid down for the bow
+  bow: () => frameOn([[-0.2, 0.35, 0.15], [0.2, 0.35, 0.15], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02]], 0, 1.0, { r: [0.9, 2.4] }),
+  // the dish with the sweets, the paper and the pick
+  sweet: () => frameOn([[0.5, 0.02, 0.48], [0.4, 0.05, 0.4], [-0.09, 0.02, 0.8], [0.2, 0, 1.06], [0.02, 0, 1.06]], 0.1, 0.8, { r: [0.7, 2.2] }),
+  // the sweet is cut on the paper and lifted to the mouth
+  cut: () => frameOn([[PAPER[0] - 0.08, 0, PAPER[2] - 0.05], [PAPER[0] + 0.08, 0, PAPER[2] - 0.05], [PAPER[0] - 0.08, 0, PAPER[2] + 0.055], [PAPER[0] + 0.08, 0, PAPER[2] + 0.055], [0, 0.13, PAPER[2] + 0.05]], 0.43, 0.6, { r: [0.29, 0.9] }),
+  // the bowl and the whisk standing in it or beside it
+  whisk: () => frameOn([[-0.13, 0, 0.62], [-0.05, 0, 0.7], [0.1, 0, 0.7], [0.1, 0.11, 0.66], [-0.05, 0.16, 0.62], [-0.12, 0.09, 0.56]], 0.4 * MX, 0.9, { r: [0.55, 1.6] }),
+};
+// the view of the task that is open now (the Close-up button during the guest part)
+function guestTaskView() {
+  GUEST_VIEWS[seqI >= 0 ? 'whisk' : ['greet', 'sweet', 'whisk'][phase]]();
+}
 function setPhase(i) {
   phase = i;
   const ph = PHASES[i];
@@ -111,9 +131,7 @@ function setPhase(i) {
     document.querySelector('.ctrl').prepend(phaseBtn);
   }
   setGlow(i === 0 ? O.sensu : i === 1 ? O.sweets[0] : null);
-  if (i === 2) {
-    cam.goal = { target: new THREE.Vector3(-0.05 * MX, 0.05, 0.62), theta: 0.4 * MX, phi: 0.9, r: 0.7 };
-  }
+  guestTaskView(); // after the texts, which decide how much of the picture is free
 }
 function guestClick(obj) {
   if (busy) return false;
@@ -133,13 +151,13 @@ function doPhase() {
   if (phaseBtn) phaseBtn.disabled = true;
   if (phase === 0) {
     const ph = PHASES[0];
-    cam.goal = { target: new THREE.Vector3(0, 0.1, 0.85), theta: 0, phi: 1.0, r: 0.9 };
+    GUEST_VIEWS.bow();
     tween(O.sensu, { pos: [0, 0.006, 0.98], rot: [0, 0, 0], arc: 0.08 }, 1.2, () => {
       speak(ph.say, ph.sayJa);
       let b = 0;
       guestBow = setInterval(() => {
         b += 0.05;
-        cam.goal = null;
+        viewFree();
         cam.phi = 1.0 + Math.sin(Math.min(1, b) * Math.PI) * 0.3;
         if (b >= 1) {
           clearInterval(guestBow);
@@ -219,18 +237,23 @@ function setDrinkView(on) {
   document.documentElement.classList.toggle('bowl-view',on);
   document.getElementById('camBowl').setAttribute('aria-pressed',String(on));
   if (on) {
+    camBefore = camBefore || 'guest'; // this view belongs to the guest part too
+    frameOn(drinkPoints, 0, 0.18, { r: [0.36, 0.8] });
     document.getElementById('ask').classList.remove('open');
     for (const id of ['camGuest','camClose','camTop']) document.getElementById(id).setAttribute('aria-pressed','false');
   } else goCam('guest');
 }
 document.getElementById('camBowl').addEventListener('click',()=>setDrinkView(!drinkView));
-function followDrinkBowl() {
-  if (!drinkView || seqI < 0) return;
-  // Look down through the rim and follow the liquid as the bowl rises and tilts.
-  O.bowl.updateWorldMatrix(true,false);
-  drinkLookTarget.set(0,0.04,0);
-  O.bowl.localToWorld(drinkLookTarget);
-  cam.goal = {target:drinkLookTarget.clone(),theta:0,phi:0.18,r:0.36};
+// Look down through the rim and follow the liquid as the bowl rises and tilts: the rim and the foot stay in the free band.
+function drinkPoints() {
+  O.bowl.updateWorldMatrix(true, false);
+  const out = [];
+  for (const [r, y] of [[0.066, 0.075], [0.04, 0]])
+    for (let k = 0; k < 8; k++) {
+      O.bowl.localToWorld(drinkLookTarget.set(r * Math.cos((k * Math.PI) / 4), y, r * Math.sin((k * Math.PI) / 4)));
+      out.push([drinkLookTarget.x * MX, drinkLookTarget.y, drinkLookTarget.z]);
+    }
+  return out;
 }
 function startDrinkSeq() {
   setGlow(null);
@@ -288,6 +311,7 @@ function advanceSeq() {
     seqBtn.remove();
     seqBtn = null;
     game.thanked = true;
+    ui.next.classList.add('primary'); // no task is open any more
     document.getElementById('endCard').hidden = false;
     document.getElementById('endAgain').focus({ preventScroll: true });
     ui.meterText.textContent = '';

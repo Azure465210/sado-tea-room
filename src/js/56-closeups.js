@@ -79,6 +79,7 @@ const CU = {
   rendering: 0, // time of the last live render (for the frame-time check)
   teacher: null,
   avatar: null,
+  mainClose: false, // the main camera is in Close-up: at each key gesture that gesture's own camera, in between her hands and the utensils
   mainG: null, // the gesture the main camera follows after the Close-up button
   mainFold: false, // the main camera is step 3's folding camera and stays in the free band above the caption box
   stats: { renders: 0, ms: 0, stills: 0, stillMs: 0, minGap: Infinity, bodyHidden: 0, guestRenders: 0, evalInGuest: 0 },
@@ -781,11 +782,13 @@ function cuHiddenBy() {
 
 // ---- the Close-up camera button: the active gesture's own camera, aspect-fitted ----
 // goCam calls this for every preset; it answers only for 'close' while a gesture is on, and the main camera then follows that
-// gesture (and the next one, while the windows run on) until the gesture chapter ends or the viewer moves the camera.
+// gesture and the ones after it. Where no gesture is due for a while it shows her hands and the utensils (PRESETS.close).
+// It stays in Close-up until the viewer moves the camera or presses another camera button.
 function closeupGoCam(name) {
   CU.mainG = null;
   CU.mainFold = false;
-  if (name !== 'close') return null;
+  CU.mainClose = name === 'close';
+  if (name !== 'close' || STEPS[step].interactive) return null;
   const s = STEPS[step],
     g = cuGestureAt(step, Math.min(t, s.dur));
   if (!g) {
@@ -797,28 +800,16 @@ function closeupGoCam(name) {
   CU.mainG = g;
   return cuMainPreset(g);
 }
-// The lower part of the main view lies under the caption, the questions and the controls, so the gesture is framed in the
-// free band above them: r grows until the inset's 4:3 frame fits that band (and the width), and the target drops along the
-// camera's screen-up so the gesture sits in the middle of the band rather than behind the caption.
-function cuFreeBand() {
-  const H = innerHeight,
-    top = cuTopBound();
-  let bottom = H;
-  for (const sel of ['#replayBar', '.sub', '#ask', '.ctrl']) {
-    const r = cuRect(document.querySelector(sel));
-    // the caption box always counts, however high it reaches (two languages and the fukusa buttons on a low screen)
-    if (r && (sel === '.sub' || r.y > top + H * 0.25)) bottom = Math.min(bottom, r.y - 8);
-  }
-  return { top, bottom: Math.max(bottom, top + H * 0.35), H };
-}
+// The lower part of the main view lies under the caption, the questions and the controls. The main camera's target already
+// stands in the middle of the free band above them (01-framing), so here only the distance has to suit: r grows until the
+// inset's 4:3 frame fits that band (and the width).
 // On a narrow screen the width fit alone would put the camera behind a wall (the room is 2.7 m square, walls at ±1.35):
 // the camera stays inside, and the sides of the 4:3 frame are cropped instead (the look points are near its middle).
 function cuMainPreset(g) {
   return cuFitPreset(cuGoalTarget(g, new THREE.Vector3()), g.cam[0], g.cam[1], g.cam[2], 30);
 }
-// The folding camera of step 3 (PRESETS.folding: the hanging cloth face-on) with the room's own lens, framed in the same
-// free band: its target drops so that the hands and the cloth stand above the caption box instead of behind it, and where
-// the band is low the camera backs away until the middle half of its picture fits (part 0.5).
+// The folding camera of step 3 (PRESETS.folding: the hanging cloth face-on) with the room's own lens: where the free band is
+// low the camera backs away until the middle half of its picture fits (part 0.5).
 function cuFoldingPreset() {
   const f = PRESETS.folding,
     p = cuFitPreset(new THREE.Vector3(...f.target), f.theta, f.phi, f.r, camera.aspect < 0.8 ? 60 : 50, 0.5);
@@ -826,39 +817,41 @@ function cuFoldingPreset() {
   return p;
 }
 function cuFitPreset(target, theta, phi, r0, fov, part) {
-  const { top, bottom, H } = cuFreeBand(),
+  const { top, bottom, H } = viewBand(),
     k = (camera.aspect < 0.8 ? 1.12 : 1) * (1 + 0.22 * (RIG.S.legs || 0)), // applyCam's portrait and standing pull-back
-    c = Math.cos(phi),
-    D = [Math.sin(phi) * Math.sin(theta), c, Math.sin(phi) * Math.cos(theta)];
+    D = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
   let rIn = Infinity;
   if (D[0]) rIn = Math.min(rIn, (Math.sign(D[0]) * 1.25 - target.x) / D[0]);
   if (D[2] < 0) rIn = Math.min(rIn, (-1.25 - target.z) / D[2]);
   if (D[1] > 0) rIn = Math.min(rIn, (2.2 - target.y) / D[1]);
   const grow = part ? Math.max(1, (part * H) / (bottom - top)) : Math.max(1, H / (bottom - top), 4 / 3 / camera.aspect),
-    r = Math.max(r0, Math.min(r0 * grow, rIn / k)),
-    d = ((H / 2 - (top + bottom) / 2) / H) * 2 * r * k * Math.tan((fov / 2) * (Math.PI / 180));
-  target.x += d * c * Math.sin(theta);
-  target.y -= d * Math.sin(phi);
-  target.z += d * c * Math.cos(theta);
+    r = Math.max(r0, Math.min(r0 * grow, rIn / k));
   return { target: target.toArray(), theta, phi, r, fov };
 }
-for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null, CU.mainFold = false), { passive: true });
+for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null, CU.mainFold = CU.mainClose = false), { passive: true });
 function cuMainFollow() {
   if (cuReplaying()) return;
   if (CU.mainFold) {
     // the caption box grows and shrinks with its lines: the folding camera keeps its place above it
-    if (step !== 2 || masterView) return void (CU.mainFold = false);
+    if (step !== 2 || masterView) return void (CU.mainFold = CU.mainClose = false);
     const p = cuFoldingPreset(),
       at = cam.goal || cam;
     if (Math.abs(at.r - p.r) + Math.abs(at.target.x - p.target[0]) + Math.abs(at.target.y - p.target[1]) + Math.abs(at.target.z - p.target[2]) > 1e-4) cam.goal = { target: new THREE.Vector3(...p.target), theta: p.theta, phi: p.phi, r: p.r };
     return;
   }
-  if (!CU.mainG) return;
+  if (!CU.mainClose || STEPS[step].interactive) return void (CU.mainG = null);
   const g = CU.due;
-  if (!g || cam.fov !== 30) {
+  if (!g) {
+    // stay where it is when the next gesture is near, so that the picture does not go out and in again
+    if (!CU.mainG || cuGestureAt(step, Math.min(t, STEPS[step].dur) + 2.5)) return;
     CU.mainG = null;
-    return;
+    return void frameOn(PRESETS.close.see, PRESETS.close.theta, PRESETS.close.phi, { r: PRESETS.close.r });
   }
+  if (cam.fov !== 30) {
+    cam.fov = 30;
+    resize();
+  }
+  cam.subject = null;
   const p = cuMainPreset(g);
   if (!cam.goal) cam.goal = { target: new THREE.Vector3(), theta: p.theta, phi: p.phi, r: p.r };
   cam.goal.target.set(...p.target);

@@ -97,13 +97,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #tip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.85rem;max-width:260px;transform:translate(-50%,-110%);display:grid;gap:2px}
 #tip b{font-family:var(--display)}
 #tip small{color:var(--muted)}
-#meter{display:none;width:100%;max-width:720px;gap:6px}
+/* the guest part's hint and whisking bar: in the caption box, in the place of its "Drag to look around" line */
+#meter{display:none;width:100%;gap:5px;margin-top:2px}
 #meter.on{display:grid}
+#meter.on~#hint{display:none}
 #meter .bar{height:10px;border-radius:6px}
 #meter span{min-height:1.2em}
 #meter .bar i{transition:width .1s linear}
-#meter span{font-size:.8rem;color:var(--muted)}
-.sweet-cut #meterText{justify-self:center;padding:4px 10px;border-radius:10px;background:var(--panel);color:var(--ink)}
+#meter span{font-size:.84rem;font-weight:500;color:var(--ink)}
 #intro[hidden],#tip[hidden],#guest[hidden],#endCard[hidden]{display:none}
 #endCard{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(20,28,24,.5);padding:16px;overflow:auto}
 #endCard .card{background:var(--panel-solid);color:var(--ink);border-radius:16px;max-width:480px;width:100%;padding:22px 24px;display:grid;gap:12px;border:1px solid var(--line)}
@@ -264,6 +265,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);over
 #bottom #qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #bottom .q button{font-size:.8rem;padding:8px}
 #bottom .q button:focus-visible{outline:2px solid var(--matcha);outline-offset:-2px}
+/* a phone on its side: the questions and the buttons share one row, so that more than a strip of the room is left above */
+@media (max-height:480px) and (min-width:700px){
+  #bottom{grid-template-columns:minmax(0,1fr) auto;justify-items:stretch;align-items:end;gap:5px 8px;width:100%;max-width:852px;margin-inline:auto}
+  #bottom .sub,#bottom #replayBar{grid-column:1/-1;max-width:none}
+  #bottom #ask{padding:5px 6px;max-height:120px}
+  #bottom #ask h2{display:none}
+  #bottom #qs{gap:6px}
+  #bottom .q button{padding:6px 8px;font-size:.76rem}
+}
 @media(max-width:520px){#bottom #ask{max-height:140px}#bottom{gap:5px;padding-bottom:8px}#bottom .sub{padding:8px 12px}#bottom #qs{gap:5px}}
 /* gesture close-up: a card whose picture area stays transparent (the 3D close-up is drawn there on the canvas, behind the card) */
 #closeup{z-index:2;pointer-events:auto;margin:0;left:0;top:0;width:240px;display:grid;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 6px 22px #0003;transition:left .25s,top .25s,width .25s}
@@ -426,7 +436,6 @@ html.cu-replay #bottom #ask{display:none}
 <div id="tip" class="ui" hidden></div>
 
 <div id="bottom" class="ui">
-  <div id="meter"><div class="bar"><i id="meterFill"></i></div><span id="meterText">Move your pointer quickly over the bowl to whisk.</span></div>
   <div id="replayBar" role="toolbar" aria-label="Slow replay" hidden>
     <button class="tbtn" id="rpPlay" type="button"><span class="rp-ico" aria-hidden="true"></span><span id="rpPlayText">Pause</span></button>
     <button class="tbtn" id="rpAgain" type="button">Again</button>
@@ -446,6 +455,7 @@ html.cu-replay #bottom #ask{display:none}
     </div>
     <div class="en" id="line" aria-live="polite"></div>
     <div class="en2" id="lineEn" hidden></div>
+    <div id="meter"><div class="bar"><i id="meterFill"></i></div><span id="meterText">Move your pointer quickly over the bowl to whisk.</span></div>
     <div class="jp" id="hint">Drag to look around · scroll or pinch to zoom</div>
     <div class="bar"><i id="prog"></i></div>
   </div>

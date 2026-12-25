@@ -56,7 +56,6 @@ function animateSweetCut(done) {
   stopDrinkView();
   masterView = false;
   document.documentElement.classList.add('sweet-cut');
-  cam.goal = { target: new THREE.Vector3(0, 0.01, SWEET_Z + 0.027), theta: 0.43, phi: 0.60, r: 0.29 };
   ui.meterText.textContent = 'Move the nerikiri onto the kaishi.';
 
   function cut(x, reveal, next) {
@@ -96,6 +95,7 @@ function animateSweetCut(done) {
   tween(O.kaishi, { pos: [0, 0.003, SWEET_Z], rot: [0, 0, 0], arc: 0.025 }, 0.75, () => {
     stage.attach(sweet);
     tween(sweet, { pos: [0, PAPER_TOP, SWEET_Z], arc: 0.11 }, 0.92, () => {
+      GUEST_VIEWS.cut(); // the dish has done its part: closer to the paper
       cut(-SWEET_CUT, () => {
         sweet.visible = false;
         pieces.left.visible = pieces.joined.visible = true;

@@ -1,20 +1,24 @@
 // ---------- room ----------
 {
-  const floor = mesh(new THREE.PlaneGeometry(2.7, 2.7), M.tatami, { shadow: false });
+  // the room goes on towards the viewer (4.5 m deep), so that no edge of it shows when the camera steps back for a low picture
+  const depth = 4.5,
+    midZ = depth / 2 - 1.35;
+  const floor = mesh(new THREE.PlaneGeometry(2.7, depth), M.tatami, { shadow: false });
   floor.rotation.x = -Math.PI / 2;
+  floor.position.z = midZ;
   stage.add(floor);
   // mats 1.8 m deep; the dark borders lie behind the host and between the served bowl and the guest, never under a utensil
-  M.tatami.map.repeat.set(1, 1.5);
+  M.tatami.map.repeat.set(1, depth / 1.8);
   M.tatami.map.offset.y = 2 / 3;
   const wallH = 2.3;
   const back = mesh(new THREE.BoxGeometry(2.7, wallH, 0.05), M.wall, { shadow: false });
   back.position.set(0, wallH / 2, -1.35);
   stage.add(back);
-  const left = mesh(new THREE.BoxGeometry(0.05, wallH, 2.7), M.wall, { shadow: false });
-  left.position.set(-1.35, wallH / 2, 0);
+  const left = mesh(new THREE.BoxGeometry(0.05, wallH, depth), M.wall, { shadow: false });
+  left.position.set(-1.35, wallH / 2, midZ);
   stage.add(left);
-  const right = mesh(new THREE.BoxGeometry(0.05, wallH, 2.7), M.wall, { shadow: false });
-  right.position.set(1.35, wallH / 2, 0);
+  const right = mesh(new THREE.BoxGeometry(0.05, wallH, depth), M.wall, { shadow: false });
+  right.position.set(1.35, wallH / 2, midZ);
   stage.add(right);
   const toko = new THREE.Group();
   toko.position.set(-0.75, 0, -1.3);
@@ -98,7 +102,7 @@
     stage.add(b);
   }
   const zabuton = mesh(new THREE.BoxGeometry(0.55, 0.04, 0.55), new THREE.MeshStandardMaterial({ color: 0x8a4b63, roughness: 1 }));
-  zabuton.position.set(0, 0.02, 1.35);
+  zabuton.position.set(0, 0.02, 1.47); // far enough back that its edge does not hide the fan and the paper from the guest
   stage.add(zabuton);
   // guest items: kaishi paper with a sweet, kuromoji pick, folded fan
   const kaishi = mesh(new THREE.BoxGeometry(0.15, 0.006, 0.1), M.linen, {

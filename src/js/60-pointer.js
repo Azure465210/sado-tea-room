@@ -28,7 +28,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (typeof drinkView !== 'undefined' && drinkView) {
     stopDrinkView();
   }
-  cam.goal = null;
+  viewFree();
   cam.theta -= dx * 0.005;
   cam.phi = Math.max(0.2, Math.min(1.45, cam.phi - dy * 0.005));
 });
@@ -62,7 +62,7 @@ canvas.addEventListener(
   (e) => {
     e.preventDefault();
     stopDrinkView();
-    cam.goal = null;
+    viewFree();
     cam.r = Math.max(0.4, Math.min(3.5, cam.r * (1 + e.deltaY * 0.001)));
   },
   { passive: false },
@@ -82,7 +82,7 @@ canvas.addEventListener(
     if (e.touches.length === 2 && pinch) {
       stopDrinkView();
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-      cam.goal = null;
+      viewFree();
       cam.r = Math.max(0.4, Math.min(3.5, cam.r * (pinch / d)));
       pinch = d;
       drag = null;

@@ -115,10 +115,10 @@ function advance(dt) {
     p.material.opacity = 0.25 * (1 - k);
     p.scale.setScalar(0.6 + k);
   });
-  followDrinkBowl();
+  viewTick(dt); // the free band above the caption box, and the view fitted into it (01-framing)
   if (cam.goal) {
     const g = cam.goal,
-      k = 1 - Math.pow(0.001, dt);
+      k = 1 - Math.pow(VIEW.slow > 0 && (g === VIEW.done || CU.mainFold) ? 0.06 : 0.001, dt);
     cam.target.lerp(g.target, k);
     cam.theta += (g.theta - cam.theta) * k;
     cam.phi += (g.phi - cam.phi) * k;
@@ -138,6 +138,8 @@ openIntro(); // the page opens on the choice of teacher
 resize();
 resetRest();
 hostObstacles();
+goCam('guest');
+viewCut();
 applyCam();
 loadStep(0);
 playing = false;
@@ -192,6 +194,17 @@ window.__sado = {
     return window.__sado.body();
   },
   cam,
+  // the framing (01-framing): the free band in CSS pixels, where the target stands on the canvas, and a point of the scene on
+  // the screen (stage coordinates or an object) as the learner sees it
+  view: () => ({ ...viewBand(), y: VIEW.y, lens: VIEW.lens, subject: !!cam.subject }),
+  frameOn,
+  onScreen: (p) => {
+    const v = p.isObject3D ? p.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(p[0] * MX, p[1], p[2]),
+      r = canvas.getBoundingClientRect();
+    camera.updateMatrixWorld(true);
+    v.project(camera);
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, behind: v.z > 1 };
+  },
   closeup: CU_API, // the gesture close-ups: state(), stats(), gestures(step), play(id), stop(), setTier(tier), setOn(on), still(step, id), guestStages()
   dbg: () => ({ phase, busy, tw: tweens.length, sw: O.sweets[0].position.toArray(), ka: O.kaishi.position.toArray() }),
   rig: RIG,

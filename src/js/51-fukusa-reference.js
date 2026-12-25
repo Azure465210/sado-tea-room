@@ -26,7 +26,8 @@ document.getElementById('watchFukusaAvatar').addEventListener('click', () => {
   paused = false;
   // after t is set: no gesture is on yet at fukusaStart, so Close-up is the folding camera (the hanging cloth face-on) and
   // stays on it for the whole fold, while the inset shows each gesture from its own camera. It also leaves Master's view.
-  goCam('close');
+  // The next step has the learner's own view again.
+  goCamFor('close');
 });
 document.getElementById('watchFukusaVideo').addEventListener('click', () => {
   // a slow replay goes back to the lesson first, without saying the line it had cut off: that line is said when the video

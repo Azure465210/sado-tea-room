@@ -99,11 +99,13 @@ function applyInit(s) {
 function loadStep(i) {
   closeupReplayEnd(); // Next, Back, Repeat and the step pills end a slow replay without going back to where it started
   closeupBeforeStep(Math.max(0, Math.min(STEPS.length - 1, i))); // the guest part's flipbooks are made before it starts (58)
+  const from = step;
   step = Math.max(0, Math.min(STEPS.length - 1, i));
   const s = STEPS[step];
   fukusaChoices.hidden = s.fukusaStart == null;
   t = 0;
   lineIdx = 0;
+  if (step !== from) cameraBack(); // a view the page had opened for the step before
   playing = !s.interactive;
   finished = false;
   const d = document.getElementById('drink');
@@ -141,17 +143,14 @@ function loadStep(i) {
     game.thanked = false;
     ui.meter.classList.add('on');
     ui.meterFill.style.width = '0%';
-    goCam('close');
-    cam.goal.target.set(-0.05 * MX, 0.08, 0.75);
-    cam.goal.r = 0.95;
-    cam.goal.phi = 1.0;
+    goCamFor('close'); // setPhase frames the first task
     ui.next.textContent = 'Start again';
-    ui.next.classList.remove('pulse');
   } else {
     ui.meter.classList.remove('on');
     ui.next.textContent = 'Next';
-    ui.next.classList.remove('pulse');
   }
+  ui.next.classList.remove('pulse');
+  ui.next.classList.toggle('primary', !s.interactive); // while a guest task is open, only the task's own button is the green one
   ui.title.textContent = `Step ${step + 1} · ${s.title}`;
   ui.jp.textContent = '';
   const jpb = document.createElement('b');

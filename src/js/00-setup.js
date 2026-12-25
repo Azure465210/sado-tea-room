@@ -17,16 +17,21 @@ const stage = new THREE.Group();
 stage.scale.x = MX;
 scene.add(stage);
 
-const cam = { target: new THREE.Vector3(0, 0.3, 0.4), theta: 0, phi: 1.05, r: 2.0, goal: null, fov: null };
+// lens: the lens in degrees (the camera glides to it); subject: the points this view has to show (01-framing)
+const cam = { target: new THREE.Vector3(0, 0.3, 0.4), theta: 0, phi: 1.05, r: 2.0, goal: null, fov: null, lens: 50, subject: null };
 let masterView = false;
 canvas.addEventListener('pointerdown',()=>{masterView=false;});
 canvas.addEventListener('wheel',()=>{masterView=false;},{passive:true});
+// The views of the camera buttons. see: the points (stage coordinates) that have to stand in the free band above the caption,
+// with r the nearest and the furthest distance for it (frameOn, 01-framing); the other views have a fixed place.
 const PRESETS = {
-  guest: { target: [0, 0.3, 0.4], theta: 0, phi: 1.05, r: 2.0 },
-  close: { target: [0, 0.1, 0.42], theta: 0.4 * MX, phi: 0.95, r: 0.8 },
+  // from her head to the utensils in front of her, kettle and sweets at the sides
+  guest: { see: [[0, 1.1, -0.1], [0.42, 0, 0.45], [-0.42, 0, 0.45], [0, 0, 0.66]], theta: 0, phi: 1.05, r: [2.0, 3.0] },
+  // her hands on the knees, at work and at the utensils
+  close: { see: [[0.17, 0.3, 0.12], [-0.17, 0.3, 0.12], [0.16, 0, 0.5], [-0.14, 0, 0.5]], theta: 0.4 * MX, phi: 0.95, r: [0.8, 1.7] },
   folding: { target: [-0.02, 0.47, 0.17], theta: 0.85 * MX, phi: 1.2, r: 0.98 }, // her front-right, a little higher: the hanging triangle face-on (it was almost edge-on from her front-left), the top of the pad
   master: { target: [0, 0.375, 0.205], theta: Math.PI, phi: 0.582, r: 0.541, fov: 60 }, // her own eyes, looking down at her hands
-  top: { target: [0, 0.1, 0.3], theta: 0, phi: 0.25, r: 1.8 },
+  top: { see: [[0, 0.9, -0.15], [0.42, 0, 0.45], [-0.42, 0, 0.45], [0, 0, 0.66]], theta: 0, phi: 0.25, r: [1.8, 2.8] },
 };
 const camLook = new THREE.Vector3();
 function applyCam() {
@@ -38,16 +43,39 @@ function applyCam() {
   camLook.y += 0.2 * up;
   camera.position.set(camLook.x + r * s * Math.sin(cam.theta), camLook.y + r * Math.cos(cam.phi), camLook.z + r * s * Math.cos(cam.theta));
   camera.lookAt(camLook);
+  viewApply(); // the target stands in the middle of the free band, not of the canvas
 }
+// The page itself opens a closer view now and then (Watch avatar and the pose pictures of step 3, the guest part). Such a view
+// ends with its step: the view the learner had chosen before comes back (cameraBack, called by loadStep). A camera button
+// pressed in between is the learner's own choice and stays.
+let camBefore = null;
+function goCamFor(name) {
+  const pressed = CAM_BUTTONS.find((id) => document.getElementById(id).getAttribute('aria-pressed') === 'true');
+  if (!camBefore) camBefore = pressed ? pressed.slice(3).toLowerCase() : 'guest';
+  const keep = camBefore;
+  goCam(name);
+  camBefore = keep;
+}
+function cameraBack() {
+  if (camBefore) goCam(camBefore);
+}
+const CAM_BUTTONS = ['camGuest', 'camClose', 'camTop', 'camMaster'];
 function goCam(name) {
+  camBefore = null;
   stopDrinkView();
   masterView = name === 'master';
   // Close-up: during a key gesture, that gesture's own close-up camera (56-closeups), else the folding view or the plain close-up
   const p = closeupGoCam(name) || (name === 'close' && step === 2 ? PRESETS.folding : PRESETS[name]);
-  cam.goal = { target: new THREE.Vector3(...p.target), theta: p.theta, phi: p.phi, r: p.r };
-  cam.fov = p.fov || null; // a preset may ask for its own lens
-  resize();
-  for (const id of ['camGuest', 'camClose', 'camTop', 'camMaster'])
+  if (name === 'close' && STEPS[step].interactive && phase >= 0) guestTaskView(); // the guest's own task (70-guest)
+  else if (p.see) frameOn(p.see, p.theta, p.phi, { r: p.r });
+  else {
+    cam.subject = null;
+    VIEW.slow = 0;
+    cam.goal = { target: new THREE.Vector3(...p.target), theta: p.theta, phi: p.phi, r: p.r };
+    cam.fov = p.fov || null; // a preset may ask for its own lens
+    resize();
+  }
+  for (const id of CAM_BUTTONS)
     document.getElementById(id).setAttribute('aria-pressed', String(id === 'cam' + name[0].toUpperCase() + name.slice(1)));
 }
 function resize() {
@@ -55,11 +83,14 @@ function resize() {
     h = canvas.clientHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = cam.fov || (w / h < 0.8 ? 60 : 50); // a wider lens on an upright phone, so the utensils beside her stay in the picture
-  camera.updateProjectionMatrix();
+  cam.lens = cam.fov || (w / h < 0.8 ? 60 : 50); // a wider lens on an upright phone, so the utensils beside her stay in the picture
+  viewApply();
   document.documentElement.style.setProperty('--top-h', document.getElementById('top').offsetHeight + 'px'); // panels hang below the header
 }
-addEventListener('resize', resize);
+addEventListener('resize', () => {
+  resize();
+  VIEW.H = 0; // the band is measured afresh, and the view jumps with the window
+});
 
 // ---------- lights ----------
 scene.add(new THREE.HemisphereLight(0xfff4e0, 0x8a7a5a, 0.75));
