@@ -978,6 +978,23 @@ async function browser(html) {
       if (sBad) fails++;
       console.log(teacher, `jump to 8 s, then play: the cloth is within ${(far * 1000).toFixed(3)} mm of the uninterrupted lesson's at 13.5–27.5 s; worst ${(seek.worst[0] * 100).toFixed(2)} cm per 1/60 s at ${seek.worst[1].toFixed(3)}s; layer ${seek.stats.on ? 'on' : 'OFF (' + seek.stats.why + ')'}, ${seek.stats.msPerFrame.toFixed(3)} ms per frame in the page`, sBad ? 'FAIL' : '');
     }
+    // Settings → "Cloth physics": the button shows the state, switches the layer and remembers the choice
+    const btn = await p.evaluate(() => {
+      const el = document.getElementById('clothBtn'),
+        S = window.__sado;
+      if (!el || !S.cloth) return null;
+      S.cloth(true);
+      const out = [el.textContent, el.getAttribute('aria-pressed')];
+      el.click();
+      out.push(el.textContent, el.getAttribute('aria-pressed'), S.cloth.stats().on, localStorage.getItem('sado.clothPhysics'));
+      el.click();
+      out.push(el.textContent, S.cloth.stats().on, localStorage.getItem('sado.clothPhysics'));
+      return out;
+    });
+    const want = ['Cloth physics: on', 'true', 'Cloth physics: off', 'false', false, 'off', 'Cloth physics: on', true, 'on'];
+    const bBad = JSON.stringify(btn) !== JSON.stringify(want);
+    if (bBad) fails++;
+    console.log(teacher, 'Settings button "Cloth physics":', JSON.stringify(btn), bBad ? 'FAIL' : '');
     await p.close();
   }
   await b.close();
