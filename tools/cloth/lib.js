@@ -47,7 +47,7 @@ function chainContext(trackText) {
   const ctx = vm.createContext({ THREE, O, STEPS, KNL: [-0.1, 0.2, 0.24], performance, console: quiet, Buffer, ease: (t) => ((t = Math.max(0, Math.min(1, t))), t * t * (3 - 2 * t)) });
   vm.runInContext(fs.readFileSync(path.join(root, 'src/js/20-rig.js'), 'utf8'), ctx);
   const cloth = fs.readFileSync(path.join(root, 'src/js/42-cloth.js'), 'utf8').replace(/\/\*@TEXT:[^@]+@\*\//, () => JSON.stringify(trackText == null ? 'null' : trackText));
-  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/41-fukusa.js'), 'utf8') + '\n' + cloth + `;globalThis.F = { fukU, FST, prepareFolds, foldSilkPoint, foldD, FUK_CLOCK_IN, FUK_CLOCK_OUT, FUK_RIGHT_PINCH, FUK_LEFT_CLAMP, FUK_A, FUK_B, FUK_MESH, FUK_PC, FUK_DIAGONAL, CLOTH, clothBase, fukusaTarget, updateFukusa };`, ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/41-fukusa.js'), 'utf8') + '\n' + cloth + `;globalThis.F = { fukU, FST, prepareFolds, foldSilkPoint, foldD, FUK_CLOCK_IN, FUK_CLOCK_OUT, FUK_RIGHT_PINCH, FUK_LEFT_CLAMP, FUK_STROKE_1, FUK_CURL_Q, FUK_A, FUK_B, FUK_MESH, FUK_PC, FUK_DIAGONAL, CLOTH, clothBase, fukusaTarget, updateFukusa };`, ctx);
   return { F: ctx.F, O, STEPS, ctx };
 }
 // the fold state of a recorded frame
@@ -333,15 +333,19 @@ function layerOrder(LT, LP, I, mx, mz, ang) {
 }
 // The loose end's free corner while it hangs below the left palm: rows of [t, height in the fold chain, height with the
 // layer] (room metres, 60 a second). Nothing holds it up, so with the layer its droop may not shrink and grow again (dip),
-// nor may the corner rise in the room by itself (rise: the most in 0.1 s; climb: the most in all; less what the fold chain
-// rises).
+// nor may the corner rise in the room by itself (rise: the most in 0.1 s; climbs: the most in all, each time it hangs; both
+// less what the fold chain rises). The second time it does come up a little, slowly: the index, whose plan is fixed, finds the
+// end nearly level when it hooks it.
 const HANGS = [
-  [21.4, 23.45],
-  [23.95, 25.35],
+  // from, to, the climb allowed
+  [21.4, 23.45, 0.007],
+  [23.95, 25.35, 0.012],
 ];
 function hangingEnd(rows) {
-  const out = { dip: 0, dipAt: 0, rise: 0, riseAt: 0, climb: 0, climbAt: 0 };
-  for (const [a, b] of HANGS) {
+  const out = { dip: 0, dipAt: 0, rise: 0, riseAt: 0, climbs: [] };
+  for (const [a, b, limit] of HANGS) {
+    const c = { climb: 0, at: 0, limit };
+    out.climbs.push(c);
     const R = rows.filter((r) => r[0] > a - 1e-6 && r[0] < b + 1e-6),
       droop = R.map((r) => r[1] - r[2]);
     let top = -9; // the largest droop so far
@@ -352,7 +356,7 @@ function hangingEnd(rows) {
       if (dip > out.dip) (out.dip = dip), (out.dipAt = R[i][0]);
       for (let j = 0; j < i; j++) {
         const up = R[i][2] - R[j][2] - Math.max(0, R[i][1] - R[j][1]);
-        if (up > out.climb) (out.climb = up), (out.climbAt = R[i][0]);
+        if (up > c.climb) (c.climb = up), (c.at = R[i][0]);
         if (i - j === 6 && up > out.rise) (out.rise = up), (out.riseAt = R[i][0]);
       }
     }

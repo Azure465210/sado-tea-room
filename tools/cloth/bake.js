@@ -45,12 +45,15 @@ const CFG = Object.assign(
     // palm, and the right hand passes close above it twice: as it brings B down, and as the index draws 一. A hand above a
     // hanging corner does not lift it, so there the right hand counts for nothing. (from s, to s) of each change:
     level: '21.85,23.08,23.5,23.68', // the end comes level for B just as fast as the palm sinks to it (it stays where it is in the room; from 22.25 it climbed by 11 mm), and is let go with B
+    touch: '24.05,24.92', // the index slides from the pad onto the end to hook it: the strip of cloth it slides over comes up to it (only the strip: the corner beyond keeps hanging)
+    touchR: 0.016, // the half width of that strip
     pass: '23.85,24.05', // the right hand has left the cloth ...
-    curl: '24.95,25.3', // ... until the index has hooked the end and folds it under ...
+    curl: '24.9,25.2', // ... until the index has hooked the end and folds it under ...
     curlLead: 0.25, // ... which reaches the crease this much sooner than the corner
     late: 0.7, // the pull toward the fold chain grows exponentially with the guidance: it only comes in for the last part of a change
     lateFold: 0.45, // (the same for the end's own fold, at the corner)
     droops: '20.4,23.1,23.7,25.3', // the loose end hangs (from, to) twice: a gate that asks for less of it gets less all along, so the end never bobs
+    hang2: 0.9, // the second time it hangs a little less: the index finds the end nearly level (its plan is fixed), so the less it hangs the less it has to come up
     // the window of the layer
     t0: 12.9,
     rise: 13.3,
@@ -111,8 +114,11 @@ const span = (x) => String(x).split(',').map(Number),
   LEVEL = span(CFG.level),
   PASS = span(CFG.pass),
   CURL = span(CFG.curl),
+  TOUCH = span(CFG.touch),
   DROOPS = span(CFG.droops);
 const ramp = (t, a, b, late) => smooth((t - b) / ((b - a) * (1 - (late || 0))) + 1);
+// while the loose end hangs for the first (d = 0) or second time (d = 2)
+const hanging = (d, t) => smooth((t - DROOPS[d]) / 0.3 + 1) * (1 - smooth((t - DROOPS[d + 1]) / 0.3));
 // (B itself, held by its pinch, only sags by a few millimetres beside it: it comes level in the last 0.3 s before it lands)
 const levelled = (t, u) => (u < 0 ? ramp(t, LEVEL[0], LEVEL[1]) : ramp(t, 23.05, 23.35)) - ramp(t, LEVEL[2], LEVEL[3]);
 const curled = (t, u, late) => {
@@ -123,6 +129,27 @@ const rightHand = (t, u, late) => {
   const w = 1 - ramp(t, PASS[0], PASS[1]) + curled(t, u, late);
   // the A half: nothing from the moment it leaves the hanging cloth until B arrives
   return u < 0 ? Math.min(w, 1 - ramp(t, 20.5, 20.8) + ramp(t, LEVEL[0], LEVEL[1], late)) : w;
+};
+
+// The strip under the index: from the end of the stroke 一 to the place where the index hooks the end. strip(M)(T, i) is the
+// distance of vertex i from it, for the positions T of a cloth mesh M.
+const strip = (M) => {
+  const at = ([x, z]) => {
+    let b = 0;
+    for (let i = 1; i < M.n; i++) if (Math.hypot(M.mx[i] - x, M.mz[i] - z) < Math.hypot(M.mx[b] - x, M.mz[b] - z)) b = i;
+    return 3 * b;
+  };
+  const a = at(F.FUK_STROKE_1),
+    b = at(F.FUK_CURL_Q);
+  return (T, i) => {
+    let ab = 0,
+      ap = 0,
+      d = 0;
+    for (let c = 0; c < 3; c++) (ab += (T[b + c] - T[a + c]) ** 2), (ap += (T[b + c] - T[a + c]) * (T[3 * i + c] - T[a + c]));
+    const s = Math.max(0, Math.min(1, ap / ab));
+    for (let c = 0; c < 3; c++) d += (T[3 * i + c] - T[a + c] - s * (T[b + c] - T[a + c])) ** 2;
+    return Math.sqrt(d);
+  };
 };
 
 // ---- 1. the simulation ----
@@ -168,6 +195,7 @@ function simulate(R) {
   const gfreq = new Float64Array(n),
     gI = new Float64Array(n),
     gR = new Float64Array(n), // the right hand's share, per vertex
+    under = strip(M),
     capB = new Float64Array(24 * 7),
     capL = capB.subarray(0, 84),
     capR = capB.subarray(84);
@@ -210,6 +238,9 @@ function simulate(R) {
         }
       }
     }
+    // the strip the index slides over
+    const touch = ramp(t, TOUCH[0], TOUCH[1], CFG.lateFold) * (1 - ramp(t, 26.3, 26.55));
+    if (touch > 0) for (let i = 0; i < n; i++) gI[i] = Math.max(gI[i], CONTACT_G * touch * (1 - sm(under(T, i) / CFG.touchR)));
     // near ANY part of a hand
     R.caps(fi, true, capB);
     for (let i = 0; i < n; i++) {
@@ -306,6 +337,7 @@ function maskAndCap(S, R) {
     capB = new Float64Array(24 * 7),
     capL = capB.subarray(0, 84),
     capR = capB.subarray(84),
+    under = strip(S.M),
     W = new Float32Array(NS * n); // the mask itself, kept as the fit's extra weight
   let capped = 0,
     biggest = 0;
@@ -314,9 +346,11 @@ function maskAndCap(S, R) {
     const H = S.holds(k),
       t = R.tOf(fa + k);
     const T = S.TG.subarray(k * 3 * n, (k + 1) * 3 * n),
-      X = S.X.subarray(k * 3 * n, (k + 1) * 3 * n);
+      X = S.X.subarray(k * 3 * n, (k + 1) * 3 * n),
+      touch = ramp(t, TOUCH[0], TOUCH[1]) * (1 - ramp(t, 26.3, 26.55));
     for (let i = 0; i < n; i++) {
       let m = 1 - levelled(t, U[i]);
+      if (touch > 0) m = Math.min(m, 1 - touch * (1 - smooth((under(T, i) - CFG.maskIn) / (CFG.touchR - CFG.maskIn))));
       for (let si = 0; si < 2; si++) {
         const d = L.capDistance(si ? capR : capL, 12, T[3 * i], T[3 * i + 1], T[3 * i + 2]);
         m = Math.min(m, 1 - (si ? rightHand(t, U[i]) : 1) * (1 - smooth((d - CFG.maskIn) / (CFG.maskOut - CFG.maskIn))));
@@ -914,10 +948,11 @@ function gates(track, R, every) {
     dS = new Float64Array(3 * n),
     prevD = new Float64Array(3 * n),
     dL = new Float64Array(3 * n),
-    capB = new Float64Array(24 * 7);
+    capB = new Float64Array(24 * 7),
+    INDEX_TIP = capB.subarray(13 * 7, 14 * 7); // the right index's last joint
   const k0 = R.fOf(T.t0),
     k1 = R.fOf(T.t1);
-  const out = { fail: [], rows: [], worst: { move: 0, moveChain: 0, dD: 0, strain: 0, pen: 0, hold: 0, disp: 0 }, mean: [], rays: 0, raysBad: 0, crossChain: 0, crossLayer: 0 };
+  const out = { fail: [], rows: [], worst: { move: 0, moveChain: 0, dD: 0, strain: 0, pen: 0, hold: 0, touch: 0, disp: 0 }, mean: [], rays: 0, raysBad: 0, crossChain: 0, crossLayer: 0 };
   const fail = (m) => {
     if (out.fail.length < 40) out.fail.push(m);
     out.nfail = (out.nfail || 0) + 1;
@@ -1039,6 +1074,19 @@ function gates(track, R, every) {
       row.pen = penP - penT;
       out.worst.pen = Math.max(out.worst.pen, penP - penT);
       if (penP > penT + 0.0005) bad(fi, `${((penP - penT) * 1000).toFixed(2)} mm deeper into a hand than the fold chain`, 'hands', 0.0005 / (penP - penT));
+      // the index lies on the cloth from the stroke 一 until it has folded the end under: the layer may not draw the cloth
+      // away from its tip
+      if (t > 24.05 && t < 26.3) {
+        R.caps(fi, true, capB);
+        let nT = 9,
+          nP = 9;
+        for (let i = 0; i < 3 * n; i += 3) {
+          nT = Math.min(nT, L.capDistance(INDEX_TIP, 1, ST[i], ST[i + 1], ST[i + 2]));
+          nP = Math.min(nP, L.capDistance(INDEX_TIP, 1, SP[i], SP[i + 1], SP[i + 2]));
+        }
+        if (nP - nT > out.worst.touch) (out.worst.touch = nP - nT), (out.worst.touchAt = t);
+        if (nP - nT > 0.0025) bad(fi, `the cloth is ${((nP - nT) * 1000).toFixed(1)} mm further from the index than the fold chain`, 'touch', 0.0025 / (nP - nT));
+      }
       // holds: the held points stay on the fingers
       for (let si = 0; si < 2; si++) {
         const o = HAND + si * HREC;
@@ -1097,7 +1145,7 @@ function gates(track, R, every) {
   out.end = L.hangingEnd(corner);
   if (out.end.dip > 0.002) fail(`${out.end.dipAt.toFixed(2)} s: the droop of the loose end shrinks and grows again by ${(out.end.dip * 1000).toFixed(1)} mm`);
   if (out.end.rise > 0.005) fail(`${out.end.riseAt.toFixed(2)} s: the loose end lifts itself by ${(out.end.rise * 1000).toFixed(1)} mm in 0.1 s`);
-  if (out.end.climb > 0.007) fail(`${out.end.climbAt.toFixed(2)} s: the loose end has climbed by ${(out.end.climb * 1000).toFixed(1)} mm by itself`);
+  for (const c of out.end.climbs) if (c.climb > c.limit) fail(`${c.at.toFixed(2)} s: the loose end has climbed by ${(c.climb * 1000).toFixed(1)} mm by itself (limit ${c.limit * 1000})`);
   out.failAt = failAt;
   out.need = need;
   out.strained = strained;
@@ -1158,12 +1206,18 @@ function main() {
     gain = [new Float64Array(NS).fill(1), new Float64Array(NS).fill(1)], // the gates' attenuation of the simulated displacement, per half of the cloth (B, A) and frame
     stiff = new Float64Array(NS).fill(1), // and their stiffening of the fit against strain
     amp = [envT.slice(), envT.slice()];
+  for (let k = 0; k < NS; k++)
+    for (let h = 0; h < 2; h++) {
+      gain[h][k] = 1 - (1 - CFG.hang2) * hanging(2, R0.tOf(fa + k));
+      amp[h][k] *= gain[h][k];
+    }
   let Fit = fitLattice(S, G, W, amp, stiff, null, null);
   const every = QUICK ? 30 : 6;
   let track = null,
     res = null,
     steep = 0;
-  const ROUNDS = +opt('rounds', 7);
+  const ROUNDS = +opt('rounds', 8),
+    streak = new Map(); // per failing frame: the rounds it has failed in a row
   for (let attempt = 0; attempt < ROUNDS; attempt++) {
     const Sm = shapeInTime(Fit, R0);
     steep = steepness(Fit, Sm, G);
@@ -1201,7 +1255,7 @@ function main() {
       for (const fi of res[t].strained) strained.add(fi);
       for (const fi of res[t].otherwise) otherwise.add(fi);
       const w = res[t].worst;
-      log(`gates ${t}: ${res[t].nfail || 0} failures | largest displacement ${(w.disp * 100).toFixed(2)} cm | fastest move ${(w.move * 100).toFixed(2)} cm per frame at ${(w.moveAt || 0).toFixed(2)} s (fold chain alone ${(w.moveChain * 100).toFixed(2)}) | displacement change ${(w.dD * 1000).toFixed(2)} mm per frame at ${(w.dDAt || 0).toFixed(2)} s | strain ${(w.strain * 100).toFixed(2)} % at ${(w.strainAt || 0).toFixed(2)} s | deeper into hands ${(w.pen * 1000).toFixed(2)} mm | held points ${(w.hold * 1000).toFixed(2)} mm | rays with crossed layers ${res[t].raysBad} of ${res[t].rays} | crossing triangle pairs ${res[t].crossLayer} (fold chain ${res[t].crossChain}) | pumping ${JSON.stringify(res[t].pump)} | loose end bobs ${(res[t].end.dip * 1000).toFixed(1)} mm (at ${res[t].end.dipAt.toFixed(2)} s), lifts itself ${(res[t].end.rise * 1000).toFixed(1)} mm in 0.1 s (at ${res[t].end.riseAt.toFixed(2)} s) and ${(res[t].end.climb * 1000).toFixed(1)} mm in all (at ${res[t].end.climbAt.toFixed(2)} s)`);
+      log(`gates ${t}: ${res[t].nfail || 0} failures | largest displacement ${(w.disp * 100).toFixed(2)} cm | fastest move ${(w.move * 100).toFixed(2)} cm per frame at ${(w.moveAt || 0).toFixed(2)} s (fold chain alone ${(w.moveChain * 100).toFixed(2)}) | displacement change ${(w.dD * 1000).toFixed(2)} mm per frame at ${(w.dDAt || 0).toFixed(2)} s | strain ${(w.strain * 100).toFixed(2)} % at ${(w.strainAt || 0).toFixed(2)} s | deeper into hands ${(w.pen * 1000).toFixed(2)} mm | held points ${(w.hold * 1000).toFixed(2)} mm | off the index ${(w.touch * 1000).toFixed(1)} mm (at ${(w.touchAt || 0).toFixed(2)} s) | rays with crossed layers ${res[t].raysBad} of ${res[t].rays} | crossing triangle pairs ${res[t].crossLayer} (fold chain ${res[t].crossChain}) | pumping ${JSON.stringify(res[t].pump)} | loose end bobs ${(res[t].end.dip * 1000).toFixed(1)} mm (at ${res[t].end.dipAt.toFixed(2)} s), lifts itself ${(res[t].end.rise * 1000).toFixed(1)} mm in 0.1 s (at ${res[t].end.riseAt.toFixed(2)} s) and ${res[t].end.climbs.map((c) => `${(c.climb * 1000).toFixed(1)} mm (at ${c.at.toFixed(2)} s)`).join(' and ')} in all`);
       log(`   failing frames per second, by gate: ${Object.entries(res[t].kinds).map(([k, v]) => k + ' {' + Object.entries(v).map(([a, b]) => a + ':' + b).join(' ') + '}').join('  ') || 'none'}`);
       log(`   worst strain per second, %: ${Object.entries(res[t].strainSec).map(([a, b]) => a + ':' + (b * 100).toFixed(1)).join(' ')}`);
       log(`   mean displacement per second, mm: ${Object.entries(res[t].meanSec).map(([a, b]) => a + ':' + (b * 1000).toFixed(1)).join(' ')}`);
@@ -1217,10 +1271,12 @@ function main() {
       break;
     }
     // Attenuate the simulated displacement around the failing frames, by as much as each failure asks for (smoothly,
-    // ±0.4 s), stiffen the fit against strain where an edge was strained, and fit those frames again. From the sixth
-    // round on, what still fails is zeroed. While the two halves of the cloth are apart (the half fold, from 21.6 s until
+    // ±0.4 s), stiffen the fit against strain where an edge was strained, and fit those frames again. A frame that has
+    // failed four rounds in a row is zeroed. While the two halves of the cloth are apart (the half fold, from 21.6 s until
     // B lands) only the half that failed is attenuated; and a hanging end is attenuated over its whole hang (`droops`), so
     // that a gate's correction never shows as a movement. An edge that is only strained gets two rounds of stiffening first.
+    for (const fi of [...streak.keys()]) if (!needAt.has(fi)) streak.delete(fi);
+    for (const fi of needAt.keys()) streak.set(fi, (streak.get(fi) || 0) + 1);
     const only = new Uint8Array(NS);
     let low = 1;
     for (let k = 0; k < NS; k++) {
@@ -1234,13 +1290,13 @@ function main() {
         if (strained.has(fi)) s2 = Math.max(s2, 1 + near);
         if (first) continue;
         for (let h = 0; h < 2; h++) {
-          let f = attempt >= 5 ? 0 : apart ? v[h] : Math.min(v[0], v[1]),
+          let f = streak.get(fi) >= 4 ? 0 : apart ? v[h] : Math.min(v[0], v[1]),
             w = near;
           for (let d = 0; d < 4; d += 2)
             if ((h === 1 || d === 2) && f < 1 && tf > DROOPS[d] && tf < DROOPS[d + 1]) {
               // (in small steps: this is the layer's main effect)
               f = Math.max(f, 0.85);
-              w = Math.max(w, smooth((R0.tOf(fa + k) - DROOPS[d]) / 0.3 + 1) * (1 - smooth((R0.tOf(fa + k) - DROOPS[d + 1]) / 0.3)));
+              w = Math.max(w, hanging(d, R0.tOf(fa + k)));
             }
           g[h] = Math.min(g[h], 1 - w * (1 - f));
         }
