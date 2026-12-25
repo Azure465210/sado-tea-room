@@ -54,7 +54,7 @@ function freeBand() {
     if (r.width && r.height) bottom = Math.min(bottom, Math.max(edge, r.top) - c.top);
   }
   top = Math.ceil(top) + 8;
-  return { top, bottom: Math.max(bottom - 8, top + H * 0.3), H };
+  return { top, bottom: Math.max(bottom - 8, top + H * 0.18), H }; // large text on a phone leaves about a fifth
 }
 const viewBand = () => (VIEW.H ? { top: VIEW.top, bottom: VIEW.bottom, H: VIEW.H } : freeBand());
 // measure the band; true when the camera has something to do. A band that gets smaller counts at once, a larger one after a while.

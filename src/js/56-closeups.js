@@ -822,13 +822,14 @@ function cuFoldingPreset() {
 }
 function cuFitPreset(target, theta, phi, r0, fov, part) {
   const { top, bottom, H } = viewBand(),
+    free = Math.max(bottom - top, H * 0.3), // no smaller than this for very large text: the hands would be specks
     k = (camera.aspect < 0.8 ? 1.12 : 1) * (1 + 0.22 * (RIG.S.legs || 0)), // applyCam's portrait and standing pull-back
     D = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
   let rIn = Infinity;
   if (D[0]) rIn = Math.min(rIn, (Math.sign(D[0]) * 1.25 - target.x) / D[0]);
   if (D[2] < 0) rIn = Math.min(rIn, (-1.25 - target.z) / D[2]);
   if (D[1] > 0) rIn = Math.min(rIn, (2.2 - target.y) / D[1]);
-  const grow = part ? Math.max(1, (part * H) / (bottom - top)) : Math.max(1, H / (bottom - top), 4 / 3 / camera.aspect),
+  const grow = part ? Math.max(1, (part * H) / free) : Math.max(1, H / free, 4 / 3 / camera.aspect),
     r = Math.max(r0, Math.min(r0 * grow, rIn / k));
   return { target: target.toArray(), theta, phi, r, fov };
 }
