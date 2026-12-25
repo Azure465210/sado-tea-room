@@ -100,8 +100,8 @@ const GUEST_VIEWS = {
   bow: () => frameOn([[-0.2, 0.35, 0.15], [0.2, 0.35, 0.15], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02]], 0, 1.0, { r: [0.9, 2.4] }),
   // the dish with the sweets, the paper and the pick
   sweet: () => frameOn([[0.5, 0.02, 0.48], [0.4, 0.05, 0.4], [-0.09, 0.02, 0.8], [0.2, 0, 1.06], [0.02, 0, 1.06]], 0.1, 0.8, { r: [0.7, 2.2] }),
-  // the sweet is cut on the paper and lifted to the mouth
-  cut: () => frameOn([[PAPER[0] - 0.08, 0, PAPER[2] - 0.05], [PAPER[0] + 0.08, 0, PAPER[2] - 0.05], [PAPER[0] - 0.08, 0, PAPER[2] + 0.055], [PAPER[0] + 0.08, 0, PAPER[2] + 0.055], [-0.03, 0.23, PAPER[2] + 0.095], [0.03, 0.23, PAPER[2] + 0.095]], 0.43, 0.6, { r: [0.29, 0.9] }),
+  // the sweet is cut on the paper and lifted to the mouth, with the hand's end of the pick coming towards the eyes
+  cut: () => frameOn([[PAPER[0] - 0.08, 0, PAPER[2] - 0.05], [PAPER[0] + 0.08, 0, PAPER[2] - 0.05], [PAPER[0] - 0.08, 0, PAPER[2] + 0.055], [PAPER[0] + 0.08, 0, PAPER[2] + 0.055], [-0.03, 0.23, PAPER[2] + 0.095], [0.03, 0.23, PAPER[2] + 0.095], [-0.02, 0.225, PAPER[2] + 0.165], [0.05, 0.16, PAPER[2] + 0.15]], 0.43, 0.6, { r: [0.36, 0.9] }),
   // the bowl and the whisk standing in it or beside it
   whisk: () => frameOn([[-0.13, 0, 0.62], [-0.05, 0, 0.7], [0.1, 0, 0.7], [0.1, 0.11, 0.66], [-0.05, 0.16, 0.62], [-0.12, 0.09, 0.56]], 0.4 * MX, 0.9, { r: [0.55, 1.6] }),
 };

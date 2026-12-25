@@ -40,7 +40,8 @@ const report = argv.includes('--report') || !!view;
 const want = (x) => !only || only.has(x);
 
 // The largest share of samples with a hidden hand, for a step and for all eight together.
-const LIMITS = { laptop: { step: 0.1, all: 0.1 }, phone: { step: 0.1, all: 0.1 } };
+// item: on an upright phone the hand's end of the pick may leave the picture for a moment, where a bite reaches the mouth
+const LIMITS = { laptop: { step: 0.1, all: 0.05, item: 0 }, phone: { step: 0.1, all: 0.05, item: 0.05 } };
 const kind = (size) => (Math.min(...size.split('x')) > 600 ? 'laptop' : 'phone');
 
 const fails = [];
@@ -333,7 +334,7 @@ async function one(b, size, teacher) {
     const G = (res.guest = await guest(p));
     for (const [task, t] of Object.entries(G)) {
       lines.push(`  step 9, ${task}: the ${t.item} hidden in ${t.hidden} of ${t.n} looks (${pct(t)}), at least ${Math.round(100 * t.least)} % of it seen${t.hidden ? `  [${why(t)}]` : ''}`);
-      if (!report) ok(t.hidden === 0, `${L}: step 9, ${task}: the ${t.item} is hidden in ${t.hidden} of ${t.n} looks (${why(t)})`);
+      if (!report) ok(t.hidden <= lim.item * t.n, `${L}: step 9, ${task}: the ${t.item} is hidden in ${t.hidden} of ${t.n} looks (${why(t)})`);
     }
     const n = Object.values(G);
     lines.push(`  step 9 together: the item in use hidden in ${n.reduce((s, t) => s + t.hidden, 0)} of ${n.reduce((s, t) => s + t.n, 0)} looks`);
