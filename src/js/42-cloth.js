@@ -1,38 +1,47 @@
 // ---------- fukusa cloth layer: baked cloth physics, played back on top of the fold chain ----------
-// The fold chain of 41-fukusa.js gives the cloth its authored shape. This layer adds what real silk does on top of it between
-// the lift and the finished pad of the first folding: the hanging triangle sags, its free corner and edges droop, the lower
-// sheet hangs off the palm. Nothing is simulated in the page. A guided cloth simulation is run ahead of time on the real hand
-// movements of the lesson (tools/cloth/: `node tools/cloth/record.js` then `node tools/cloth/bake.js`), and what it adds to
-// the fold chain is stored in src/data/fukusa-cloth.json.
+// The fold chain of 41-fukusa.js gives the cloth its authored shape. This layer adds a little of what real silk does on top
+// of it, between the lift and the finished pad of the first folding: the end that reaches past the left palm droops, by up to
+// 3 cm. The hanging triangle hardly moves (under 1 cm): it hangs taut, and its layers leave each other little room. Nothing
+// is simulated in the page. A guided cloth simulation is run ahead of time on the real hand movements of the lesson
+// (tools/cloth/: `node tools/cloth/record.js` then `node tools/cloth/bake.js`), and what it adds to the fold chain is stored
+// in src/data/fukusa-cloth.json.
 //
 // What is stored is a smooth displacement of the SPACE around the cloth, in the cloth's own frame: a small lattice of nodes
 // (the track's `grid`), a few dozen spatial modes over those nodes and one coefficient per mode and 1/60 s. Every vertex of
 // the fold chain is moved by the displacement at its own place, so layers that lie on each other move as one and can never
 // pass through each other, whatever the mesh is.
 //
-// The layer is a pure function of the step time: playing, seeking, pose pictures and Master's view all show the same cloth,
-// with no state carried between frames. Outside the track's window, or when the layer is off, clothBase returns the fold
-// chain's own array and the page behaves exactly as it does without this file.
+// The layer is a pure function of the step time, with no state carried between frames: it is the same however a moment is
+// reached (playing, seeking, pose pictures, Master's view). Outside the track's window, or when the layer is off, clothBase
+// returns the fold chain's own array and the page behaves exactly as it does without this file.
 //
-// Off switches: Settings → "Cloth physics", the address (#cloth=off), __sado.cloth(false), a missing or stale track (the
-// fingerprint of the fold chain is checked when the page loads), and a device on which the playback itself is too slow.
+// Off switches: Settings → "Cloth physics", the address (#cloth=off), __sado.cloth(false), and a missing, damaged or stale
+// track (the fingerprint of the fold chain and the hand plans is checked when the page loads). It never switches itself off
+// later: the same moment would then show another cloth on Repeat.
 const CLOTH = (function () {
   const KEY = 'sado.clothPhysics';
-  const st = { user: true, url: true, auto: true, why: '', calls: 0, ms: 0, slow: 0, seen: 0, tooSlow: false, lastMs: 0 };
-  // ---- the fold chain's fingerprint: the fold clock, and the cloth's shape and pose at 24 moments of the window ----
-  // (0.1 mm steps; the baked track only fits the choreography it was made from)
+  const st = { user: true, url: true, why: '', calls: 0, ms: 0, lastMs: 0 };
+  // ---- the fingerprint: the cloth's shape and pose, and both hands' plans, at 24 moments of the window ----
+  // (0.1 mm steps; the baked track only fits the choreography it was made from. The second folding's clock is not part of
+  // it: the track does not reach that far.)
   const PROBE = [[-0.135, -0.15], [0.135, 0.15], [0.135, -0.15], [-0.135, 0.15], [0, 0], [0.105, 0.15], [0.135, 0], [-0.07, -0.02], [0.06, 0.09], [0.02, -0.11], [-0.1, 0.1], [0.1, -0.05]];
   function fingerprint(t0, t1) {
-    const out = [];
-    for (const c of [FUK_CLOCK_IN, FUK_CLOCK_OUT]) for (const x of c) out.push(Math.round(x * 1000));
+    const out = [],
+      put = (k, ...xs) => {
+        for (const x of xs) out.push(Math.round(x * k) || 0);
+      },
+      putV = (k, v) => put(k, v.x, v.y, v.z);
     // the probe leaves the fold state as it found it
     const ang = Float64Array.from(FST.ang),
       keep = [FST.wrapHalf, FST.wrapTail, FST.drape],
       kp = [Float64Array.from(KP.pl), Float64Array.from(KP.pr), Float64Array.from(KP.o)],
       dq = DF.q.clone(),
-      dp = DF.o.clone();
+      dp = DF.o.clone(),
+      aq = FUK_AUTH.q.clone(),
+      ap = FUK_AUTH.p.clone();
     const v = new THREE.Vector3(),
-      q = new THREE.Quaternion();
+      q = new THREE.Quaternion(),
+      P = makePlan();
     for (let k = 0; k < 24; k++) {
       const t = t0 + ((t1 - t0) * (k + 0.5)) / 24;
       fukusaFoldState(STEPS[2], t, false);
@@ -43,10 +52,24 @@ const CLOTH = (function () {
       fukusaFrame(t);
       q.copy(DF.q).multiply(Q_DP);
       dWorld(FUK_PC, v);
-      out.push(Math.round(v.x * 1e4), Math.round(v.y * 1e4), Math.round(v.z * 1e4), Math.round(q.x * 1e4), Math.round(q.y * 1e4), Math.round(q.z * 1e4), Math.round(q.w * 1e4));
+      putV(1e4, v);
+      put(1e4, q.x, q.y, q.z, q.w);
+      FUK_AUTH.q.copy(q);
+      FUK_AUTH.p.copy(v);
       for (const m of PROBE) {
         foldSilkPoint(m[0], m[1], v);
-        out.push(Math.round(v.x * 1e4), Math.round(v.y * 1e4), Math.round(v.z * 1e4));
+        putV(1e4, v);
+      }
+      // where each hand is, how it is turned and how its fingers lie
+      for (const plan of [planLeft, planRight]) {
+        plan(P, t, -1, -1);
+        put(1e3, P.w, P.anchor, P.tau);
+        putV(1e4, P.target);
+        putV(1e4, P.aim);
+        putV(1e3, P.F);
+        putV(1e3, P.N);
+        put(1e4, P.pinch == null ? -1 : P.pinch, P.gd);
+        put(1e3, ...P.fingers, P.thumb, ...P.ex);
       }
     }
     FST.ang.set(ang);
@@ -59,12 +82,14 @@ const CLOTH = (function () {
     KP.o.set(kp[2]);
     DF.q.copy(dq);
     DF.o.copy(dp);
+    FUK_AUTH.q.copy(aq);
+    FUK_AUTH.p.copy(ap);
     return out;
   }
   // where a fingerprint differs from the track's (null: it fits). One step of slack: the last digit may round either way.
   function fingerprintDiff(a, b) {
     if (!a || !b || a.length !== b.length) return 'length';
-    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1) return 'entry ' + i + ': ' + a[i] + ' against ' + b[i];
+    for (let i = 0; i < a.length; i++) if (!(Math.abs(a[i] - b[i]) <= 1)) return 'entry ' + i + ': ' + a[i] + ' against ' + b[i];
     return null;
   }
   // ---- the track ----
@@ -77,30 +102,41 @@ const CLOTH = (function () {
     }
     return new Uint8Array(Buffer.from(b64, 'base64'));
   }
+  // the track, or the reason there is none. Whatever the file holds, the page goes on: with the plain fold chain at worst.
   function decode(text) {
-    let J = null;
     try {
-      J = typeof text === 'string' ? JSON.parse(text) : text;
+      return read(text);
     } catch (e) {
-      J = null;
+      return { track: null, why: 'damaged track (' + (e && e.message) + ')' };
     }
+  }
+  function read(text) {
+    const J = typeof text === 'string' ? JSON.parse(text) : text;
     if (!J || J.version !== 1 || !J.grid) return { track: null, why: 'no track' };
-    const G = J.grid,
+    const need = (ok, what) => {
+        if (!ok) throw new Error(what);
+      },
+      num = Number.isFinite,
+      G = J.grid,
       ny = G.y.length,
       nodes = new Uint16Array(bytes(J.nodes).buffer),
       K = nodes.length,
       M = J.modes,
       NF = J.frames;
+    need(num(J.t0) && num(J.fps) && J.fps > 0 && num(NF) && NF >= 2, 'time');
+    need([G.x0, G.z0, G.hx, G.hz, ...G.y].every(num) && G.hx > 0 && G.hz > 0 && G.nx >= 2 && G.nz >= 2 && ny >= 2 && G.y.every((y, i) => !i || y > G.y[i - 1]), 'grid');
+    need(K > 0 && nodes.every((n) => n < G.nx * G.nz * ny), 'nodes');
+    need(J.scale.length === M && J.scale.every(num), 'scale');
     const b8 = new Int8Array(bytes(J.basis).buffer),
       c16 = new Int16Array(bytes(J.coef).buffer);
-    if (b8.length !== M * K * 3 || c16.length !== NF * M) return { track: null, why: 'no track' };
+    need(b8.length === M * K * 3 && c16.length === NF * M, 'length');
     const basis = new Float32Array(b8.length),
       coef = new Float32Array(c16.length);
     for (let i = 0; i < b8.length; i++) basis[i] = b8[i] / 127;
     for (let f = 0; f < NF; f++) for (let k = 0; k < M; k++) coef[f * M + k] = c16[f * M + k] * J.scale[k];
     const T = { t0: J.t0, fps: J.fps, t1: J.t0 + (NF - 1) / J.fps, NF, M, K, nx: G.nx, nz: G.nz, ny, x0: G.x0, z0: G.z0, ix: 1 / G.hx, iz: 1 / G.hz, y: Float32Array.from(G.y), nodes, basis, coef, c: new Float32Array(M), field: new Float32Array(G.nx * G.nz * ny * 3), out: null, bytes: typeof text === 'string' ? text.length : 0 };
     const d = fingerprintDiff(fingerprint(T.t0, T.t1), J.fingerprint);
-    if (d) return { track: null, why: 're-bake: the fold chain is not the one this track was made from (' + d + ')' };
+    if (d) return { track: null, why: 're-bake: the folding is not the one this track was made from (' + d + ')' };
     return { track: T, why: '' };
   }
   // the displacement field of the lattice at time t (frames are blended linearly)
@@ -190,21 +226,11 @@ const CLOTH = (function () {
     if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === 'off') st.user = false;
   } catch (e) {}
   if (typeof location !== 'undefined' && (/(?:^|[#&])cloth=(?:off|0)\b/.test(location.hash || '') || /[?&]cloth=(?:off|0)\b/.test(location.search || ''))) st.url = false;
-  const active = () => !!T && st.user && st.url && st.auto;
+  const active = () => !!T && st.user && st.url;
   const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
   // the cloth's base shape for the settle: the fold chain's array itself, or this layer's own buffer inside the window
   function base(target, t) {
-    if (!T || !(t > T.t0 && t < T.t1)) {
-      // a slow device loses the layer only outside the window, never in the middle of the folding
-      if (st.tooSlow) {
-        st.tooSlow = false;
-        st.auto = false;
-        st.why = 'playback too slow on this device';
-        if (button) paint();
-      }
-      return target;
-    }
-    if (!(st.user && st.url && st.auto)) return target;
+    if (!active() || !(t > T.t0 && t < T.t1)) return target;
     const t0 = now();
     if (!T.out || T.out.length !== target.length) T.out = new Float32Array(target.length);
     fieldAt(T, t);
@@ -213,30 +239,30 @@ const CLOTH = (function () {
     st.calls++;
     st.ms += ms;
     st.lastMs = ms;
-    // budget: the playback takes a fraction of a millisecond; when more than half of 120 frames take over 2 ms, it goes
-    st.seen++;
-    if (ms > 2) st.slow++;
-    if (st.seen >= 120) {
-      if (st.slow > 60) st.tooSlow = true;
-      st.seen = st.slow = 0;
-    }
     return T.out;
   }
   function set(on, remember) {
+    const was = active();
     st.user = !!on;
-    if (on) {
-      st.auto = true;
-      st.tooSlow = false;
-      st.slow = st.seen = 0;
-      if (T) st.why = '';
-    }
     if (remember) {
       try {
         localStorage.setItem(KEY, on ? 'on' : 'off');
       } catch (e) {}
     }
     if (button) paint();
+    if (active() !== was) redraw();
     return active();
+  }
+  // the pictures already drawn of the folding show the cloth from before the switch: draw them again
+  function redraw() {
+    if (typeof poseUI !== 'undefined' && step === 2) posesRedraw();
+    // the gesture stills and the Key gestures cards (56-closeups.js and 59-closeup-panel.js, in a build that has them)
+    if (typeof CU !== 'undefined') {
+      for (const k of [...CU.stills.keys()]) if (k.includes('|2|')) CU.stills.delete(k);
+      CU.stillOn = null;
+      CU.renderKey = '';
+      if (closeupPanel) closeupPanel.invalidate();
+    }
   }
   // ---- Settings: one button beside "Motion" ----
   let button = null;
@@ -266,7 +292,6 @@ const CLOTH = (function () {
     why: st.why,
     setting: st.user,
     address: st.url,
-    budget: st.auto,
     window: T ? [T.t0, T.t1] : null,
     msPerFrame: st.calls ? st.ms / st.calls : 0,
     lastMs: st.lastMs,

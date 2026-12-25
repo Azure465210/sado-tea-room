@@ -47,7 +47,7 @@ function chainContext(trackText) {
   const ctx = vm.createContext({ THREE, O, STEPS, KNL: [-0.1, 0.2, 0.24], performance, console: quiet, Buffer, ease: (t) => ((t = Math.max(0, Math.min(1, t))), t * t * (3 - 2 * t)) });
   vm.runInContext(fs.readFileSync(path.join(root, 'src/js/20-rig.js'), 'utf8'), ctx);
   const cloth = fs.readFileSync(path.join(root, 'src/js/42-cloth.js'), 'utf8').replace(/\/\*@TEXT:[^@]+@\*\//, () => JSON.stringify(trackText == null ? 'null' : trackText));
-  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/41-fukusa.js'), 'utf8') + '\n' + cloth + `;globalThis.F = { FST, prepareFolds, foldSilkPoint, foldD, FUK_CLOCK_IN, FUK_CLOCK_OUT, FUK_RIGHT_PINCH, FUK_LEFT_CLAMP, FUK_A, FUK_B, FUK_MESH, FUK_PC, FUK_DIAGONAL, CLOTH, clothBase, fukusaTarget, updateFukusa };`, ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/41-fukusa.js'), 'utf8') + '\n' + cloth + `;globalThis.F = { fukU, FST, prepareFolds, foldSilkPoint, foldD, FUK_CLOCK_IN, FUK_CLOCK_OUT, FUK_RIGHT_PINCH, FUK_LEFT_CLAMP, FUK_A, FUK_B, FUK_MESH, FUK_PC, FUK_DIAGONAL, CLOTH, clothBase, fukusaTarget, updateFukusa };`, ctx);
   return { F: ctx.F, O, STEPS, ctx };
 }
 // the fold state of a recorded frame
@@ -331,10 +331,38 @@ function layerOrder(LT, LP, I, mx, mz, ang) {
     }
   return { rays, bad, pairs };
 }
+// The loose end's free corner while it hangs below the left palm: rows of [t, height in the fold chain, height with the
+// layer] (room metres, 60 a second). Nothing holds it up, so with the layer its droop may not shrink and grow again (dip),
+// nor may the corner rise in the room by itself (rise: the most in 0.1 s; climb: the most in all; less what the fold chain
+// rises).
+const HANGS = [
+  [21.4, 23.45],
+  [23.95, 25.35],
+];
+function hangingEnd(rows) {
+  const out = { dip: 0, dipAt: 0, rise: 0, riseAt: 0, climb: 0, climbAt: 0 };
+  for (const [a, b] of HANGS) {
+    const R = rows.filter((r) => r[0] > a - 1e-6 && r[0] < b + 1e-6),
+      droop = R.map((r) => r[1] - r[2]);
+    let top = -9; // the largest droop so far
+    for (let i = 0; i < R.length; i++) {
+      top = Math.max(top, droop[i]);
+      const later = Math.max(...droop.slice(i)),
+        dip = Math.min(top, later) - droop[i];
+      if (dip > out.dip) (out.dip = dip), (out.dipAt = R[i][0]);
+      for (let j = 0; j < i; j++) {
+        const up = R[i][2] - R[j][2] - Math.max(0, R[i][1] - R[j][1]);
+        if (up > out.climb) (out.climb = up), (out.climbAt = R[i][0]);
+        if (i - j === 6 && up > out.rise) (out.rise = up), (out.riseAt = R[i][0]);
+      }
+    }
+  }
+  return out;
+}
 // unique edges of a triangle list
 function meshEdges(I) {
   const set = new Set();
   for (let t = 0; t < I.length; t += 3) for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) set.add(a < b ? a * 65536 + b : b * 65536 + a);
   return [...set].map((k) => [Math.floor(k / 65536), k % 65536]);
 }
-module.exports = { root, THREE, HAND, HREC, loadRecording, chainContext, setFold, localTarget, toStage, rotate, capDistance, smooth, crossingPairs, creaseTriangles, layerOrder, meshEdges };
+module.exports = { root, THREE, HAND, HREC, loadRecording, chainContext, setFold, localTarget, toStage, rotate, capDistance, smooth, crossingPairs, creaseTriangles, layerOrder, hangingEnd, meshEdges };

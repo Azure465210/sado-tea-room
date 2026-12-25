@@ -37,6 +37,11 @@ function buildPoseStrip(stepIndex) {
     poseUI.queue.push(n);
   });
 }
+// draw this step's pictures again (the cloth physics were switched: 42-cloth.js); each stays until its turn comes
+function posesRedraw() {
+  poseUI.queue.length = 0;
+  poseUI.cards.forEach((c, n) => poseUI.queue.push(n));
+}
 // draw one waiting picture per frame, so a step never opens with a hitch
 function poseTick(s, time) {
   if (poseUI.queue.length && !s.interactive) {
