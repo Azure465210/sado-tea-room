@@ -28,7 +28,9 @@ const BODY = {
   ],
   thumb: [0.042, 0.032, 0.0072], // two bones and the tip radius
 };
-const RIG = (function () {
+// makeRig() makes one skeleton with its own state: RIG is the host's, GUEST_RIG (24-guest-body) the guest's. A rig knows nothing of
+// where its person sits: it solves in that person's own space (origin at the seat, facing +z, left = +x).
+function makeRig() {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const U = BODY.upperArm,
     F = BODY.foreArm,
@@ -765,4 +767,5 @@ const RIG = (function () {
     return S;
   }
   return { S, solve, handPoints, makeHandPoints, lapHeight, setLapWide: (w) => (lapWide = w || 0), obstacles, REACH, torsoQuat, shoulderAt, TRUNK, KNEE, trunkPush, freeTarget, setAnchors, ANCHOR };
-})();
+}
+const RIG = makeRig();
