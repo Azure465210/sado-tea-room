@@ -32,7 +32,9 @@ function frame() {
   // In first person, the viewer sees their hands, not the inside of their own head.
   const hideBody = masterView && AVATAR;
   if (hideBody) { AVATAR.headG.visible=false; AVATAR.trunkG.visible=false; }
+  GUEST.fadeFor(camera); // the guest part is seen through the guest's own eyes (24-guest-body)
   renderer.render(scene, camera);
+  GUEST.fadeFor(null);
   if (hideBody) { AVATAR.headG.visible=true; AVATAR.trunkG.visible=true; }
   // the gesture close-up: after the main pass and with her whole body visible (56-closeups)
   try {
@@ -108,6 +110,7 @@ function advance(dt) {
     }
   }
   runTweens(dt);
+  GUEST.update(dt); // after everything the guest's hands may hold on to has moved
   O.kamaWater.scale.set(1 + Math.sin(performance.now() / 400) * 0.01, 1, 1 - Math.sin(performance.now() / 400) * 0.01);
   O.steam.children.forEach((p, i) => {
     const k = ((performance.now() / 1000) * 0.5 + p.userData.o) % 1;
@@ -209,6 +212,7 @@ window.__sado = {
   closeup: CU_API, // the gesture close-ups: state(), stats(), gestures(step), play(id), stop(), setTier(tier), setOn(on), still(step, id), guestStages()
   dbg: () => ({ phase, busy, tw: tweens.length, sw: O.sweets[0].position.toArray(), ka: O.kaishi.position.toArray() }),
   rig: RIG,
+  guest: GUEST, // the guest's body and hands (25-guest-hands): play, contact, check, reach ...
   O,
   STEPS,
   fukusaPlan: fukusaToolPlan, // the fukusa hands' current plans (contact checks)

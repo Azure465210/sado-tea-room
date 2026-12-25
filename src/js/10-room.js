@@ -104,6 +104,7 @@
   const zabuton = mesh(new THREE.BoxGeometry(0.55, 0.04, 0.55), new THREE.MeshStandardMaterial({ color: 0x8a4b63, roughness: 1 }));
   zabuton.position.set(0, 0.02, 1.47); // far enough back that its edge does not hide the fan and the paper from the guest
   stage.add(zabuton);
+  O.cushion = zabuton;
   // guest items: kaishi paper with a sweet, kuromoji pick, folded fan
   const kaishi = mesh(new THREE.BoxGeometry(0.15, 0.006, 0.1), M.linen, {
     name: 'Kaishi',

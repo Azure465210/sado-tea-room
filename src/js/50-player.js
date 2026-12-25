@@ -98,6 +98,7 @@ function applyInit(s) {
 }
 function loadStep(i) {
   closeupReplayEnd(); // Next, Back, Repeat and the step pills end a slow replay without going back to where it started
+  GUEST.leave(); // the guest is there in the guest part only, and not in the pictures made before it starts
   closeupBeforeStep(Math.max(0, Math.min(STEPS.length - 1, i))); // the guest part's flipbooks are made before it starts (58)
   const from = step;
   step = Math.max(0, Math.min(STEPS.length - 1, i));
@@ -143,6 +144,7 @@ function loadStep(i) {
     game.thanked = false;
     ui.meter.classList.add('on');
     ui.meterFill.style.width = '0%';
+    GUEST.enter();
     goCamFor('close'); // setPhase frames the first task
     ui.next.textContent = 'Start again';
   } else {

@@ -18,6 +18,9 @@
 //     r          distances in metres from the target; fov: another lens (degrees; default the room's own)
 //     pad        the part of the band kept free on each side (default 0.04)
 //     cut        true: jump there instead of gliding
+//   frameFrom(eye, points, { fov: [narrowest, widest], back, pad, cut })
+//     the same from a fixed place: the camera stands at `eye` (stage coordinates), looks at the points and chooses the lens
+//     (degrees) that puts them into the band; if even the widest is too narrow it steps back up to `back` metres (default 0.3)
 //   viewBand()   the band as the camera uses it now: { top, bottom, H } in CSS pixels
 const VIEW = {
   top: 0,
@@ -82,9 +85,41 @@ function frameOn(points, theta, phi, { r = [0.3, 3], fov = null, pad = 0.04, cut
   viewSolve();
   if (cut || viewReduce.matches) viewCut();
 }
+function frameFrom(eye, points, { fov = [30, 60], back = 0.3, pad = 0.04, cut = false } = {}) {
+  cam.subject = { points, eye, lens: fov, back, pad };
+  viewMeasure(0, true);
+  VIEW.slow = 0;
+  viewSolve();
+  if (cut || viewReduce.matches) viewCut();
+}
+// a view from a fixed place: the direction, the distance and the lens for viewFit
+function viewFrom(s, pts) {
+  const lo = [Infinity, Infinity, Infinity],
+    hi = [-Infinity, -Infinity, -Infinity];
+  for (const p of pts)
+    for (let i = 0; i < 3; i++) {
+      lo[i] = Math.min(lo[i], p[i]);
+      hi[i] = Math.max(hi[i], p[i]);
+    }
+  const [dx, dy, dz] = s.eye.map((e, i) => e - (lo[i] + hi[i]) / 2),
+    d = Math.hypot(dx, dy, dz) / (camera.aspect < 0.8 ? 1.12 : 1);
+  const view = (r) => ({ points: pts, theta: Math.atan2(dx * MX, dz), phi: Math.acos(dy / Math.hypot(dx, dy, dz)), r, pad: s.pad });
+  let [a, b] = s.lens;
+  const fits = (lens) => ((cam.lens = lens), viewFit(view([d, d])).fits);
+  if (fits(a)) b = a;
+  else if (fits(b))
+    for (let k = 0; k < 10; k++) {
+      const m = (a + b) / 2;
+      if (fits(m)) b = m;
+      else a = m;
+    }
+  cam.fov = cam.lens = b; // (resize keeps cam.fov)
+  return view([d, d + s.back]);
+}
 // the target and the distance that put the subject's points into the band (a goal for the camera)
-function viewFit({ points, theta, phi, r: [near, far], pad }) {
-  const pts = typeof points === 'function' ? points() : points,
+function viewFit(subject) {
+  const pts = typeof subject.points === 'function' ? subject.points() : subject.points,
+    { theta, phi, r: [near, far], pad } = subject.eye ? viewFrom(subject, pts) : subject,
     portrait = camera.aspect < 0.8 ? 1.12 : 1, // applyCam's own step back on an upright phone
     tan = Math.tan((cam.lens / 2) * (Math.PI / 180)),
     { top, bottom, H } = viewBand(),
@@ -136,7 +171,7 @@ function viewFit({ points, theta, phi, r: [near, far], pad }) {
       if (at(m)) d1 = m;
       else d0 = m;
     }
-  at(d1);
+  const fits = at(d1);
   if (tall > halfV) {
     // not all of it fits: the lowest point stands just above the panels
     b = Infinity;
@@ -148,6 +183,7 @@ function viewFit({ points, theta, phi, r: [near, far], pad }) {
     theta,
     phi,
     r: d1 / portrait,
+    fits,
   };
 }
 function viewSolve() {

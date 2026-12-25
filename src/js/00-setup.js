@@ -67,6 +67,7 @@ function goCam(name) {
   // Close-up: during a key gesture, that gesture's own close-up camera (56-closeups), else the folding view or the plain close-up
   const p = closeupGoCam(name) || (name === 'close' && step === 2 ? PRESETS.folding : PRESETS[name]);
   if (name === 'close' && STEPS[step].interactive && phase >= 0) guestTaskView(); // the guest's own task (70-guest)
+  else if (name === 'guest' && STEPS[step].interactive) GUEST_VIEWS.seat(); // from the guest's own eyes, not from behind the guest
   else if (p.see) frameOn(p.see, p.theta, p.phi, { r: p.r });
   else {
     cam.subject = null;

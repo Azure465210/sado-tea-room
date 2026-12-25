@@ -6,7 +6,7 @@
 //   onTrunk(phi, y, off, out)             a point on the kimono body (trunk frame: origin at the hips, y along the spine)
 //   trunk(group, MAT, obi)                the kimono body with its collar; obi(band) adds what is worn round the waist
 //   arms({...})                           upper arms, hanging sleeves and jointed hands: { ARM, place(arm) }
-//   legs({...})                           the lower kimono over thighs and shins, seat and feet: { place(S) }
+//   legs({...})                           the lower kimono over thighs and shins, seat and feet: { place(S), topAt(x, z) }
 function makeBodyParts(root, rig) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UPV = V(0, 1, 0),
@@ -261,7 +261,8 @@ function makeBodyParts(root, rig) {
   //   wing                 a material: huge winged sleeves in it, with a broad cuff
   //   rings                keep the sleeve's rings for a cape that has to clear them
   //   floorAt(x, z, armY, reach)   how high a sleeve has to stay there to ride over a utensil (0 = nothing there)
-  function arms({ outer, cuff, hand, plain, nail, claw, talon = false, wing = null, rings = false, floorAt }) {
+  //   drop                 how far the sleeves hang, 1 = the teachers' (33 cm)
+  function arms({ outer, cuff, hand, plain, nail, claw, talon = false, wing = null, rings = false, floorAt, drop: hang = 1 }) {
     const TALON = talon,
       SLEEVE_MAT = wing,
       PALM_TINT = TALON ? [2.3, 2.1, 1.95] : [1.03, 0.82, 0.8];
@@ -458,7 +459,7 @@ function makeBodyParts(root, rig) {
         tE.subVectors(k <= 1 ? a.elbow : a.wrist, k <= 1 ? a.shoulder : a.elbow);
         tE.y = 0;
         if (tE.lengthSq() > 4e-4) hDir.copy(tE.normalize());
-        let drop = SLEEVE[i][1],
+        let drop = SLEEVE[i][1] * hang,
           thick = SLEEVE[i][2];
         const topY = tD.y + 0.05;
         const ground = Math.max(rig.lapHeight(tD.x, tD.z), 0) + 0.006;
@@ -614,7 +615,32 @@ function makeBodyParts(root, rig) {
         ft.scale.set(0.04, 0.028, fl * 0.62);
       }
     }
-    return { place };
+    // the height of the cloth over the thighs at (x, z), as drawn (0 beside the lap): the rings' upper halves, read along z
+    function topAt(x, z) {
+      const S = rig.S,
+        L = S.legsOut[1],
+        dy = L.knee.y - S.hip.y,
+        dz = L.knee.z - S.hip.z,
+        len = Math.hypot(dy, dz) || 1;
+      let y0 = 0,
+        z0 = null,
+        top = 0;
+      for (const [k, w, t] of LAP) {
+        const e = Math.abs(x) / (w + kneeW(k));
+        if (e >= 1) {
+          z0 = null;
+          continue;
+        }
+        const h = t * Math.sqrt(1 - e * e),
+          y = S.hip.y + dy * k + (dz / len) * h,
+          zz = S.hip.z + dz * k - (dy / len) * h;
+        if (z0 != null && zz > z0 && z >= z0 && z <= zz) top = Math.max(top, y0 + ((y - y0) * (z - z0)) / (zz - z0));
+        y0 = y;
+        z0 = zz;
+      }
+      return top;
+    }
+    return { place, topAt };
   }
 
   return { V, Loft, cyl, ball, seg, segH, trunkAt, onTrunk, trunk, arms, legs };

@@ -89,21 +89,25 @@ function setGlow(o) {
     glow = o;
   }
 }
-// ---- the guest's view of each task: everything the task needs, in the free band above the caption (frameOn, 01-framing) ----
+// ---- the guest's view of each task: everything the task needs, in the free band above the caption, seen from the guest's own
+// eyes (frameFrom, 01-framing; GUEST_EYE, 24-guest-body). Where a phone's band is too low for it the camera steps back a little ----
 // Stage coordinates in metres, like O.*.position; the guest sits at +z and looks towards the host.
 const FAN = { home: [-0.12, 0, 1.05], down: [0, 0, 0.98], half: 0.085 }, // where the fan waits and where it is laid
   PAPER = [0, 0, 0.88]; // the paper with the sweet, in front of the guest (SWEET_Z, 71-sweet-cut)
+const guestLook = (points, options) => frameFrom(GUEST_EYE, points, options);
 const GUEST_VIEWS = {
-  // the fan, the place in front of the knees and the host who is greeted
-  greet: () => frameOn([[0, 1.0, -0.05], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02], [0.2, 0.3, 0.1], [-0.2, 0.3, 0.1]], 0, 1.12, { r: [1.4, 3.2] }),
+  // straight ahead: the host and what lies between (the Guest seat button)
+  seat: () => guestLook([[0, 1.0, -0.05], [0.42, 0, 0.45], [-0.42, 0, 0.45], [0, 0, 0.72]], { fov: [45, 66], back: 0.1 }),
+  // the fan, the place in front of the knees, the guest's own hands and the host who is greeted
+  greet: () => guestLook([[0.18, 0.3, 0.05], [-0.18, 0.3, 0.05], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02], [0, 0.2, 1.24]], { fov: [45, 72], back: 0.15 }),
   // the fan is laid down for the bow
-  bow: () => frameOn([[-0.2, 0.35, 0.15], [0.2, 0.35, 0.15], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02]], 0, 1.0, { r: [0.9, 2.4] }),
+  bow: () => guestLook([[0.2, 0, 0.7], [-0.2, 0, 0.7], [FAN.home[0] - FAN.half, 0, FAN.home[2] + 0.02], [FAN.down[0] + FAN.half, 0, FAN.home[2] + 0.02], [0, 0.2, 1.24]], { fov: [45, 66], back: 0.15 }),
   // the dish with the sweets, the paper and the pick
-  sweet: () => frameOn([[0.5, 0.02, 0.48], [0.4, 0.05, 0.4], [-0.09, 0.02, 0.8], [0.2, 0, 1.06], [0.02, 0, 1.06]], 0.1, 0.8, { r: [0.7, 2.2] }),
+  sweet: () => guestLook([[0.5, 0.02, 0.48], [0.4, 0.05, 0.4], [-0.09, 0.02, 0.8], [0.2, 0, 1.06], [0.02, 0, 1.06]], { fov: [30, 66], back: 0.15 }),
   // the sweet is cut on the paper and lifted to the mouth, with the hand's end of the pick coming towards the eyes
-  cut: () => frameOn([[PAPER[0] - 0.08, 0, PAPER[2] - 0.05], [PAPER[0] + 0.08, 0, PAPER[2] - 0.05], [PAPER[0] - 0.08, 0, PAPER[2] + 0.055], [PAPER[0] + 0.08, 0, PAPER[2] + 0.055], [-0.03, 0.23, PAPER[2] + 0.095], [0.03, 0.23, PAPER[2] + 0.095], [-0.02, 0.225, PAPER[2] + 0.165], [0.05, 0.16, PAPER[2] + 0.15]], 0.43, 0.6, { r: [0.36, 0.9] }),
+  cut: () => guestLook([[PAPER[0] - 0.08, 0, PAPER[2] - 0.05], [PAPER[0] + 0.08, 0, PAPER[2] - 0.05], [PAPER[0] - 0.08, 0, PAPER[2] + 0.055], [PAPER[0] + 0.08, 0, PAPER[2] + 0.055], [-0.03, 0.23, PAPER[2] + 0.095], [0.03, 0.23, PAPER[2] + 0.095], [-0.02, 0.225, PAPER[2] + 0.165], [0.05, 0.16, PAPER[2] + 0.15]], { fov: [24, 60] }),
   // the bowl and the whisk standing in it or beside it
-  whisk: () => frameOn([[-0.13, 0, 0.62], [-0.05, 0, 0.7], [0.1, 0, 0.7], [0.1, 0.11, 0.66], [-0.05, 0.16, 0.62], [-0.12, 0.09, 0.56]], 0.4 * MX, 0.9, { r: [0.55, 1.6] }),
+  whisk: () => guestLook([[-0.13, 0, 0.62], [-0.05, 0, 0.7], [0.1, 0, 0.7], [0.1, 0.11, 0.66], [-0.05, 0.16, 0.62], [-0.12, 0.09, 0.56]], { fov: [18, 60] }),
 };
 // the view of the task that is open now (the Close-up button during the guest part)
 function guestTaskView() {
@@ -155,10 +159,11 @@ function doPhase() {
     tween(O.sensu, { pos: [0, 0.006, 0.98], rot: [0, 0, 0], arc: 0.08 }, 1.2, () => {
       speak(ph.say, ph.sayJa);
       let b = 0;
+      const level = cam.phi;
       guestBow = setInterval(() => {
         b += 0.05;
         viewFree();
-        cam.phi = 1.0 + Math.sin(Math.min(1, b) * Math.PI) * 0.3;
+        cam.phi = level + Math.sin(Math.min(1, b) * Math.PI) * 0.3;
         if (b >= 1) {
           clearInterval(guestBow);
           if (phase === 0) {
