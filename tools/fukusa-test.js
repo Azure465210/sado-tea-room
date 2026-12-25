@@ -2,7 +2,10 @@
 // timing, plus the rig's bone lengths. Runs without a browser:   node tools/fukusa-test.js
 // With a built page it also checks the real fingers on the cloth for both teachers (needs Playwright):
 //   node tools/fukusa-test.js --browser dist/sado-tea-room.html
-// (contacts, the drawn cloth's and the wrists' continuity at 60 fps, and every finger capsule against the cloth)
+// (contacts, the drawn cloth's and the wrists' continuity at 60 fps, and every finger capsule against the cloth; all of it
+// once with the cloth physics layer of 42-cloth.js on and once with it off, and a jump back to 8 s followed by play)
+// The running times are printed and only fail on a gross excess, since other work on the machine counts too; on a quiet
+// machine   node tools/fukusa-test.js --timing   holds them to their budgets.
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   vm = require('node:vm'),
@@ -13,13 +16,13 @@ const bi = process.argv.indexOf('--browser');
 if (bi >= 0) return browser(process.argv[bi + 1]);
 if (typeof gc !== 'function' && !process.env.FUKUSA_TEST_CHILD) {
   // the allocation check needs --expose-gc: run this file again with it
-  const r = spawnSync(process.execPath, ['--expose-gc', __filename], { stdio: 'inherit', env: { ...process.env, FUKUSA_TEST_CHILD: '1' } });
+  const r = spawnSync(process.execPath, ['--expose-gc', __filename, ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, FUKUSA_TEST_CHILD: '1' } });
   process.exit(r.status);
 }
 const THREE = require('../vendor/three.min.js');
 const O = { fukusa: new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()) };
 const STEPS = [{}, {}, {}, {}];
-const ctx = vm.createContext({ THREE, O, STEPS, KNL: [-0.1, 0.2, 0.24], performance, console, ease: (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); } });
+const ctx = vm.createContext({ THREE, O, STEPS, KNL: [-0.1, 0.2, 0.24], performance, console, atob, ease: (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); } });
 vm.runInContext(fs.readFileSync(path.join(root, 'src/js/20-rig.js'), 'utf8') + ';globalThis.testRig=RIG;', ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'src/js/41-fukusa.js'), 'utf8') + `
 globalThis.F = { FUK_MESH, FST, FUK_GAP, FUK_DIAGONAL, FUK_A, FUK_B, FUK_FREE_CORNER, FUK_RIGHT_PINCH, FUK_LEFT_CLAMP, FUK_REGRIP, FUK_PINCH_PARTNER, FUK_HOLD_ANGLE, FUK_HOLD_PSI, FUK_PC, fukusaTarget, foldD, prepareFolds, fukusaPlan, settleFukusa, PLAN, FUK_SETTLE, fukusaFoldState };`, ctx);
@@ -41,6 +44,8 @@ function go(t, s = two) {
 }
 const vtx = (i, out = V()) => out.fromBufferAttribute(pos, i);
 const results = [];
+const TIMING = process.argv.includes('--timing');
+const budget = (ms, quiet, gross) => ms <= (TIMING ? quiet : gross); // milliseconds a frame: the budget on a quiet machine, and the gross excess
 const fails = new Map(); // FUKUSA_ALL=1 lists every failing check instead of stopping at the first
 const ok = (cond, msg) => {
   if (cond) return;
@@ -270,10 +275,10 @@ for (const t of [27.0, 29.0, 39.1]) {
 results.push('pad 10 × 10 cm, about 8 mm, filled; obi packets');
 
 // 6. no layer interpenetration: rays along the stack normal through a 1 cm grid, and the same layer order 1/60 s later
-function stackHits(t) {
+function stackHits(t, from) {
   go(t);
   const P = [];
-  for (let i = 0; i < N; i++) P.push(Array.from(F.foldD(MX[i], MZ[i], new Float64Array(3))));
+  for (let i = 0; i < N; i++) P.push(from ? from(i) : Array.from(F.foldD(MX[i], MZ[i], new Float64Array(3))));
   const out = new Map();
   let minGap = 9;
   const hinges = [];
@@ -471,13 +476,16 @@ for (const t of [15.7, 25.7]) {
   for (let k = 0; k < 300; k++) settle();
   gc();
   const h0 = process.memoryUsage().heapUsed;
-  const t0 = performance.now();
-  for (let k = 0; k < 1000; k++) settle();
-  const ms = (performance.now() - t0) / 1000;
+  let ms = Infinity; // the best of five batches: other work on the machine is not the settle's cost
+  for (let rep = 0; rep < 5; rep++) {
+    const t0 = performance.now();
+    for (let k = 0; k < 200; k++) settle();
+    ms = Math.min(ms, (performance.now() - t0) / 200);
+  }
   gc();
   const dh = process.memoryUsage().heapUsed - h0; // what stays allocated
   perf[t] = { ms, dh };
-  ok(ms <= 2, `settle takes ${ms.toFixed(3)} ms at ${t}s`);
+  ok(budget(ms, 2, 6), `settle takes ${ms.toFixed(3)} ms at ${t}s`);
   ok(dh < 64 * 1024, `settle allocates ${(dh / 1024).toFixed(1)} KB per 1000 calls at ${t}s`);
   ok([...pos.array].every(Number.isFinite), 'settled cloth is finite');
 }
@@ -503,6 +511,278 @@ for (const t of [15.7, 25.7]) {
   perf.target = (performance.now() - t0) / 200;
 }
 results.push(`settle ${perf[15.7].ms.toFixed(3)} / ${perf[25.7].ms.toFixed(3)} ms, target rebuild ${perf.target.toFixed(3)} ms, ${(perf[15.7].dh / 1024).toFixed(1)} KB per 1000 settles`);
+
+// 15. the cloth layer (42-cloth.js): the baked cloth physics played back on top of the fold chain
+{
+  const file = path.join(root, 'src/data/fukusa-cloth.json');
+  ok(fs.existsSync(file), 'src/data/fukusa-cloth.json is missing: run node tools/cloth/bake.js');
+  const text = fs.readFileSync(file, 'utf8');
+  // as the build does it: the track's text in place of the token
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/42-cloth.js'), 'utf8').replace('/*@TEXT:src/data/fukusa-cloth.json@*/', () => JSON.stringify(text)) + ';globalThis.CL = { CLOTH, clothBase, target: () => fukusaTarget, clockIn: FUK_CLOCK_IN, stroke: FUK_STROKE_0, place: FK.PL2, positions: fukusaPositions, normals: fukusaNormals, PC: FUK_PC };', ctx);
+  const CL = ctx.CL,
+    st = CL.CLOTH.tool.stats();
+  ok(st.track && st.on, 'the cloth track does not load: ' + st.why);
+  const [w0, w1] = st.window;
+  ok(Math.abs(w0 - 12.9) < 1e-9 && w1 <= 26.55 + 1e-9, `the cloth layer's window is ${w0}–${w1} s`);
+  ok(text.length <= 250 * 1024, `the cloth track is ${(text.length / 1024).toFixed(0)} KB`);
+  // a track made from another choreography is refused, with words that say what to do: the cloth's place, the first
+  // folding's timing, a hand's plan; the second folding's clock is not the track's business
+  const stale = (what, change, back, refused) => {
+    change();
+    const d = CL.CLOTH.decode(text);
+    back();
+    ok(refused ? !d.track && /re-bake/.test(d.why) : d.track, `${what}: the cloth track is ${d.track ? 'accepted' : 'refused: ' + d.why}`);
+  };
+  const state = ctx.firstFoldState;
+  stale('the hold 5 mm higher', () => (CL.place.y += 0.005), () => (CL.place.y -= 0.005), true);
+  stale('the first folding 0.05 s later', () => (ctx.firstFoldState = (t, sign, A) => state(t - 0.05, sign, A)), () => (ctx.firstFoldState = state), true);
+  stale('the index stroke 3 cm further', () => (CL.stroke[0] += 0.03), () => (CL.stroke[0] -= 0.03), true);
+  stale('the second folding 0.05 s later', () => (CL.clockIn[4] += 0.05), () => (CL.clockIn[4] -= 0.05), false);
+  // a damaged file never stops the page: it gets the plain fold chain and a reason
+  const damage = {
+    'an empty file': () => '',
+    'half a file': () => text.slice(0, text.length / 2),
+    'coefficients cut to an odd length': (J) => (J.coef = J.coef.slice(0, -8) + 'AAA='),
+    'an invalid character': (J) => (J.basis = '!' + J.basis.slice(1)),
+    'no modes': (J) => delete J.basis,
+    'no scale': (J) => delete J.scale,
+    'a scale that is no number': (J) => (J.scale[3] = 'x'),
+    'no lattice heights': (J) => delete J.grid.y,
+    'no lattice step': (J) => delete J.grid.hx,
+    'no start': (J) => delete J.t0,
+    'a node outside the lattice': (J) => (J.grid.nx = 3),
+    'no fingerprint': (J) => delete J.fingerprint,
+  };
+  for (const [what, f] of Object.entries(damage)) {
+    const J = JSON.parse(text),
+      r = f(J);
+    let d = null;
+    try {
+      d = CL.CLOTH.decode(/file/.test(what) ? r : JSON.stringify(J));
+    } catch (e) {
+      ok(false, `a track with ${what} stops the page: ${e.message}`);
+    }
+    ok(!d || (!d.track && d.why), `a track with ${what} is accepted`);
+  }
+  ok(CL.CLOTH.decode(text).track, 'the cloth track does not load again after these checks');
+  // the layer's shape at t (mesh-local): the fold chain's own array outside the window
+  const layer = (t) => {
+    go(t);
+    return CL.clothBase(CL.target(), t);
+  };
+  for (const t of [9.6, 12, 12.9, w1, 27, 29, 33.7, 36, 39, 41]) ok(layer(t) === CL.target(), `the cloth layer changes the cloth at ${t}s, outside its window`);
+  ok(layer(w0 + 1 / 120) !== CL.target() && layer(w1 - 1 / 120) !== CL.target(), 'the cloth layer is off at the ends of its window');
+  // the same moment gives the same bits, whatever was shown before
+  const first = {},
+    probe = [13.1, 15.7, 16.35, 19.2, 22.15, 24, 25.7, 26.5];
+  for (const t of probe) first[t] = Float32Array.from(layer(t));
+  for (const t of [26.5, 8, 22.15, 13.1, 40, 25.7, 15.7, 30, 16.35, 24, 12, 19.2]) {
+    const a = layer(t);
+    if (first[t]) ok(a.every((v, i) => v === first[t][i]), `the cloth layer differs after seeking to ${t}s`);
+    ok(a.every(Number.isFinite), `the cloth layer is not finite at ${t}s`);
+  }
+  // cap, continuity and the ends, frame by frame at 60 fps
+  const prevL = new Float32Array(N * 3),
+    prevT = new Float32Array(N * 3),
+    prevD = new Float32Array(N * 3),
+    q = new THREE.Quaternion(),
+    w = V();
+  let big = 0,
+    bigAt = 0,
+    mean = 0,
+    frames = 0,
+    step = 0,
+    stepAt = 0,
+    stepChain = 0,
+    dD = 0,
+    dDAt = 0,
+    havePrev = false,
+    endMax = 0;
+  for (let t = w0 - 2 / 60; t <= w1 + 2 / 60 + 1e-9; t += 1 / 60) {
+    const L = layer(t),
+      T = CL.target();
+    q.copy(cloth.quaternion);
+    let sum = 0;
+    for (let i = 0; i < N; i++) {
+      const o = 3 * i,
+        dx = L[o] - T[o],
+        dy = L[o + 1] - T[o + 1],
+        dz = L[o + 2] - T[o + 2],
+        d = Math.hypot(dx, dy, dz);
+      sum += d;
+      if (d > big) (big = d), (bigAt = t);
+      if (t < w0 + 0.02 || t > w1 - 0.02) endMax = Math.max(endMax, d);
+      // the drawn place of the vertex in the room, with and without the layer, and the layer's own change
+      w.set(L[o], L[o + 1], L[o + 2]).applyQuaternion(q).add(cloth.position);
+      const lx = w.x,
+        ly = w.y,
+        lz = w.z;
+      w.set(T[o], T[o + 1], T[o + 2]).applyQuaternion(q).add(cloth.position);
+      const tx = w.x,
+        ty = w.y,
+        tz = w.z;
+      w.set(dx, dy, dz).applyQuaternion(q);
+      if (havePrev) {
+        const m = Math.hypot(lx - prevL[o], ly - prevL[o + 1], lz - prevL[o + 2]);
+        if (m > step) (step = m), (stepAt = t);
+        stepChain = Math.max(stepChain, Math.hypot(tx - prevT[o], ty - prevT[o + 1], tz - prevT[o + 2]));
+        const c = Math.hypot(w.x - prevD[o], w.y - prevD[o + 1], w.z - prevD[o + 2]);
+        if (c > dD) (dD = c), (dDAt = t);
+      }
+      prevL[o] = lx;
+      prevL[o + 1] = ly;
+      prevL[o + 2] = lz;
+      prevT[o] = tx;
+      prevT[o + 1] = ty;
+      prevT[o + 2] = tz;
+      prevD[o] = w.x;
+      prevD[o + 1] = w.y;
+      prevD[o + 2] = w.z;
+    }
+    havePrev = true;
+    mean += sum / N;
+    frames++;
+  }
+  ok(big <= 0.041, `the cloth layer moves a vertex ${(big * 100).toFixed(2)} cm from the fold chain at ${bigAt.toFixed(2)}s (cap 4 cm)`);
+  ok(big >= 0.005, `the cloth layer does next to nothing (largest displacement ${(big * 1000).toFixed(1)} mm)`);
+  ok(endMax <= 0.0006, `the cloth layer starts or ends with a step of ${(endMax * 1000).toFixed(2)} mm`);
+  ok(step <= Math.max(0.015, stepChain + 0.001), `with the cloth layer a vertex jumps ${(step * 100).toFixed(2)} cm in 1/60 s at ${stepAt.toFixed(3)}s`);
+  ok(dD <= 0.006, `the cloth layer's displacement changes by ${(dD * 1000).toFixed(1)} mm in 1/60 s at ${dDAt.toFixed(3)}s`);
+  // the right way and by the right amount: the end that reaches past the left palm hangs about 3 cm lower in the room, and
+  // while nothing holds it up it neither bobs nor lifts itself
+  const cornerA = edgeList.flat().reduce((a, i) => (Math.hypot(MX[i] - F.FUK_A[0], MZ[i] - F.FUK_A[1]) < Math.hypot(MX[a] - F.FUK_A[0], MZ[a] - F.FUK_A[1]) ? i : a), 0);
+  const heights = (t) => {
+    const L = layer(t),
+      T = CL.target(),
+      y = (A) => w.set(A[3 * cornerA], A[3 * cornerA + 1], A[3 * cornerA + 2]).applyQuaternion(cloth.quaternion).y + cloth.position.y;
+    return [t, y(T), y(L)];
+  };
+  const droop = [21.6, 24.2].map((t) => {
+    const [, plain, hanging] = heights(t);
+    return plain - hanging;
+  });
+  for (const d of droop) ok(d >= 0.025 && d <= 0.04, `the loose end hangs ${(d * 1000).toFixed(1)} mm lower with the cloth layer (25 to 40 mm expected)`);
+  const hang = [];
+  for (let k = Math.round(21.3 * 60); k <= 25.4 * 60; k++) hang.push(heights(k / 60));
+  const end = require('./cloth/lib.js').hangingEnd(hang);
+  ok(end.dip <= 0.002, `the droop of the loose end shrinks and grows again by ${(end.dip * 1000).toFixed(1)} mm at ${end.dipAt.toFixed(2)}s`);
+  ok(end.rise <= 0.005, `the loose end lifts itself by ${(end.rise * 1000).toFixed(1)} mm in 0.1 s at ${end.riseAt.toFixed(2)}s`);
+  ok(end.climb <= 0.007, `the loose end climbs by ${(end.climb * 1000).toFixed(1)} mm by itself until ${end.climbAt.toFixed(2)}s`);
+  // the drawn cloth is the layer's at that very moment (with the hands away from it), and so is its shading
+  const away = { arms: {} };
+  for (const side of [1, -1]) away.arms[side] = { side, wrist: V().set(side, 2, 1), elbow: V().set(side, 2, 0.7), fwd: V().set(0, 0, 1), up: V().set(0, 1, 0), curl: 0.4, fingers: null, thumb: 0.4, pinch: null };
+  const drawn = new THREE.BufferGeometry().setIndex(Array.from(I));
+  for (const t of [15.7, 21.6, 24.2, 27.5]) {
+    const want = Float32Array.from(layer(t)),
+      plain = Float32Array.from(CL.target());
+    go(t);
+    for (const k of ['L', 'R']) F.PLAN[k].w = 0;
+    F.settleFukusa(away, 1 / 60, false);
+    const got = CL.positions.array;
+    let off = 0,
+      shown = 0;
+    for (let i = 0; i < 3 * N; i += 3) {
+      off = Math.max(off, Math.hypot(got[i] - want[i], got[i + 1] - want[i + 1], got[i + 2] - want[i + 2]));
+      shown = Math.max(shown, Math.hypot(got[i] - plain[i], got[i + 1] - plain[i + 1], got[i + 2] - plain[i + 2]));
+    }
+    ok(off < 1e-6, `the drawn cloth is ${(off * 1000).toFixed(2)} mm from the cloth layer's at ${t}s`);
+    ok(t > w1 ? shown === 0 : shown > 0.003, `the drawn cloth is ${(shown * 1000).toFixed(2)} mm from the plain fold chain at ${t}s`);
+    drawn.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(got), 3));
+    drawn.computeVertexNormals();
+    const nr = CL.normals.array,
+      nw = drawn.attributes.normal.array;
+    let tilt = 0;
+    for (let i = 0; i < 3 * N; i++) tilt = Math.max(tilt, Math.abs(nr[i] - nw[i]));
+    ok(tilt < 1e-3, `the drawn cloth's normals are not those of its surface at ${t}s (${tilt.toFixed(3)})`);
+  }
+  // between two frames of the track the layer moves on evenly (a screen need not run at 60 frames a second)
+  {
+    let last = null,
+      most = 0;
+    for (let k = 0; k <= 96; k++) {
+      const t = 23.8 + k / 960,
+        d = heights(t);
+      if (last !== null) most = Math.max(most, Math.abs(d[1] - d[2] - last));
+      last = d[1] - d[2];
+    }
+    ok(most > 1e-5 && most < 0.0007, `between two frames of the track the cloth layer moves ${(most * 1000).toFixed(2)} mm in 1/960 s`);
+  }
+  // layers: along the stack normal the layer keeps the fold chain's order of layers, and they stay apart
+  const PC = CL.PC;
+  let rays = 0;
+  for (const t of [15.7, 19.3, 19.6, 21, 22.15, 23.6, 24, 25.2, 26]) {
+    const h0 = stackHits(t);
+    const L = Float32Array.from(layer(t));
+    const h1 = stackHits(t, (i) => [L[3 * i] + PC[0], L[3 * i + 2] + PC[1], PC[2] - L[3 * i + 1]]);
+    // every two layers a ray meets in the fold chain, it meets in the same order with the cloth layer (a ray near a
+    // region's edge can meet a neighbouring region instead: the layer moves the cloth sideways too)
+    let same = true;
+    for (const [k, v] of h0.order) {
+      const a = v.split('/'),
+        u = (h1.order.get(k) || '').split('/');
+      if (a.length < 2) continue;
+      rays++;
+      for (let i = 0; i < a.length; i++)
+        for (let j = i + 1; j < a.length; j++) {
+          const pi = u.indexOf(a[i]),
+            pj = u.indexOf(a[j]);
+          if (pi >= 0 && pj >= 0 && pi > pj) same = false;
+        }
+    }
+    ok(same, `the cloth layer changes the order of the layers at ${t}s`);
+    ok(h1.minGap >= Math.min(h0.minGap, 0.45 * F.FUK_GAP) - 0.00012, `with the cloth layer, layers are ${(h1.minGap * 1000).toFixed(3)} mm apart at ${t}s (fold chain ${(h0.minGap * 1000).toFixed(3)})`);
+  }
+  // cost: the layer against the plain fold chain in the same run, and the settle with the layer on
+  const bench = (t, n) => {
+    go(t);
+    const T = CL.target();
+    for (let k = 0; k < 200; k++) CL.clothBase(T, t + (k % 7) * 0.001);
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) CL.clothBase(T, t + (k % 7) * 0.001);
+    return (performance.now() - t0) / n;
+  };
+  let on = Math.min(bench(15.7, 2000), bench(22.15, 2000));
+  CL.CLOTH.set(false);
+  ok(layer(15.7) === CL.target(), 'switched off, the cloth layer still changes the cloth');
+  const off = bench(15.7, 2000);
+  CL.CLOTH.set(true);
+  if (on - off > 0.3) on = Math.min(bench(15.7, 2000), bench(22.15, 2000)); // once more: other work on the machine
+  ok(budget(on - off, 0.3, 1), `the cloth layer takes ${(on - off).toFixed(3)} ms per frame (budget 0.3)`);
+  {
+    const t = 15.7;
+    go(t);
+    const S = fakeS(t);
+    const settle = () => {
+      ctx.F2.fukusaPlan('L', t);
+      ctx.F2.fukusaPlan('R', t);
+      ctx.F2.settleFukusa(S, 1 / 60, false);
+    };
+    for (let k = 0; k < 200; k++) settle();
+    gc();
+    const h0 = process.memoryUsage().heapUsed;
+    // with the layer against without it, in alternating batches of the same run (the best of five each)
+    let ms = Infinity,
+      msOff = Infinity;
+    for (let rep = 0; rep < 5; rep++) {
+      for (const layerOn of [true, false]) {
+        CL.CLOTH.set(layerOn);
+        const t0 = performance.now();
+        for (let k = 0; k < 200; k++) settle();
+        const m = (performance.now() - t0) / 200;
+        if (layerOn) ms = Math.min(ms, m);
+        else msOff = Math.min(msOff, m);
+      }
+    }
+    CL.CLOTH.set(true);
+    settle();
+    gc();
+    const dh = process.memoryUsage().heapUsed - h0;
+    ok(budget(ms - msOff, 0.35, 1.2), `settle takes ${ms.toFixed(3)} ms with the cloth layer and ${msOff.toFixed(3)} ms without it at ${t}s`);
+    ok(dh < 64 * 1024, `settle with the cloth layer allocates ${(dh / 1024).toFixed(1)} KB per 1000 calls`);
+    ok([...pos.array].every(Number.isFinite), 'settled cloth with the layer is finite');
+    results.push(`cloth layer: track ${(text.length / 1024).toFixed(0)} KB loads and fits the fold chain, a stale or damaged one is refused, pure function of time, the loose end hangs ${droop.map((d) => (d * 1000).toFixed(0)).join(' and ')} mm lower at 21.6 and 24.2 s and never lifts itself by more than ${(end.rise * 1000).toFixed(1)} mm in 0.1 s or ${(end.climb * 1000).toFixed(1)} mm in all, nothing outside ${w0}–${w1} s, largest displacement ${(big * 100).toFixed(2)} cm (mean ${((mean / frames) * 1000).toFixed(1)} mm), ${(step * 100).toFixed(2)} cm per 1/60 s (fold chain ${(stepChain * 100).toFixed(2)}), layer order kept on ${rays} rays, ${(on - off).toFixed(3)} ms per frame, settle ${ms.toFixed(3)} ms (${msOff.toFixed(3)} without the layer)`);
+  }
+}
 
 // 14. narration: both scripts follow the lesson's lines and timing rule
 for (const sc of ['ifu', 'shizue']) {
@@ -543,6 +823,16 @@ async function browser(html) {
     await p.click('#introContinue').catch(() => {});
     await p.uncheck('#voiceStart').catch(() => {});
     await p.click('#start').catch(() => {});
+    // the cloth physics layer: on unless something switched it off; every check runs with it on, then with it off
+    const layer0 = await p.evaluate(() => (window.__sado.cloth ? window.__sado.cloth.stats() : null));
+    if (!layer0 || !layer0.on) {
+      fails++;
+      console.log(teacher, 'FAIL: the cloth physics layer is not on in the page', JSON.stringify(layer0));
+    }
+    const shots = {};
+    for (const mode of layer0 && layer0.track ? ['on', 'off'] : ['off']) {
+    const who = teacher + ' (cloth physics ' + mode + ')';
+    await p.evaluate((on) => window.__sado.cloth && window.__sado.cloth(on), mode === 'on');
     const rows = await p.evaluate(() => {
       const S = window.__sado,
         O = S.O,
@@ -607,7 +897,7 @@ async function browser(html) {
     for (const r of rows) {
       const bad = (r.L != null && Math.abs(r.L) > 3) || (r.R != null && Math.abs(r.R) > 3) || (r.Lwrist != null && r.Lwrist < 2);
       if (bad) fails++;
-      console.log(teacher, JSON.stringify(r), bad ? 'FAIL' : '');
+      console.log(who, JSON.stringify(r), bad ? 'FAIL' : '');
     }
     // continuity in the page: the DRAWN cloth (after the settle) and both hands, played frame by frame at 60 fps
     const cont = await p.evaluate(() => {
@@ -619,9 +909,10 @@ async function browser(html) {
       const v = new THREE.Vector3();
       let prev = null,
         ph = null;
-      const worst = { first: [0, 0], second: [0, 0], hand: [0, 0], handFast: [0, 0] };
+      const worst = { first: [0, 0], second: [0, 0], hand: [0, 0], handFast: [0, 0], shots: {} };
+      const KEEP = { 162: 12.0, 252: 13.5, 384: 15.7, 582: 19.0, 771: 22.15, 984: 25.7, 1092: 27.5, 1602: 36.0 }; // frames after 9.3 s
       S.sample(2, 9.3, 0);
-      for (let t = 9.3; t <= 46.3; t += 1 / 60) {
+      for (let k = 0, t = 9.3; t <= 46.3; k++, t = 9.3 + k / 60) {
         S.sample(2, t, 1 / 60);
         f.updateMatrixWorld(true);
         const W = new Float64Array(pos.count * 3);
@@ -652,13 +943,15 @@ async function browser(html) {
         }
         prev = W;
         ph = H;
+        if (KEEP[k]) worst.shots[k] = Array.from(W);
       }
       return worst;
     });
+    shots[mode] = cont.shots;
     const cm = (x) => (x[0] * 100).toFixed(2) + ' cm at ' + x[1].toFixed(3) + 's';
     const cBad = cont.first[0] > 0.02 || cont.second[0] > 0.03 || cont.hand[0] > 0.025 || cont.handFast[0] > 0.04;
     if (cBad) fails++;
-    console.log(teacher, `continuity (drawn cloth per 1/60 s): worst ${cm(cont.first)}, second folding ${cm(cont.second)}; wrists ${cm(cont.hand)}, second folding ${cm(cont.handFast)}`, cBad ? 'FAIL' : '');
+    console.log(who, `continuity (drawn cloth per 1/60 s): worst ${cm(cont.first)}, second folding ${cm(cont.second)}; wrists ${cm(cont.hand)}, second folding ${cm(cont.handFast)}`, cBad ? 'FAIL' : '');
     // every finger and thumb capsule against the cloth's triangles at the pose pictures (the digits that hold the cloth
     // between them, and the left thumb inside the half fold, are planned contacts and are left out)
     const pen = await p.evaluate(() => {
@@ -721,11 +1014,109 @@ async function browser(html) {
     for (const r of pen) {
       const bad = r.worst < -6; // a few mm where a finger presses (or the tail is tucked in between the pad and the fingers)
       if (bad) fails++;
-      console.log(teacher, 'finger capsules', JSON.stringify(r), bad ? 'FAIL' : '');
+      console.log(who, 'finger capsules', JSON.stringify(r), bad ? 'FAIL' : '');
     }
+    }
+    if (shots.on && shots.off) {
+      // the layer really shows inside its window, and nowhere else
+      const diff = (a, b) => {
+        let m = 0;
+        for (let i = 0; i < a.length; i += 3) m = Math.max(m, Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2]));
+        return m;
+      };
+      const d = {};
+      for (const k of Object.keys(shots.on)) d[k] = diff(shots.on[k], shots.off[k]);
+      const inside = Math.max(d[384], d[771]),
+        before = d[162],
+        after = Math.max(d[1092], d[1602]);
+      // ... and the right way: the vertex it moves most hangs 25 to 40 mm lower in the room
+      let down = 0;
+      for (let i = 0; i < shots.on[771].length; i += 3) down = Math.max(down, shots.off[771][i + 1] - shots.on[771][i + 1]);
+      const bad = !(inside >= 0.003) || before !== 0 || after > 0.0002 || !(down >= 0.025 && down <= 0.04);
+      if (bad) fails++;
+      console.log(teacher, `cloth physics on against off, drawn cloth: ${(d[384] * 1000).toFixed(1)} mm at 15.7 s, ${(d[771] * 1000).toFixed(1)} mm at 22.15 s (up to ${(down * 1000).toFixed(1)} mm lower); ${(before * 1000).toFixed(3)} mm at 12.0 s, ${(d[1092] * 1000).toFixed(3)} mm at 27.5 s, ${(d[1602] * 1000).toFixed(3)} mm at 36.0 s`, bad ? 'FAIL' : '');
+      // a jump back into the step (to 8 s, from the second folding), then play: the cloth is the one of the uninterrupted
+      // lesson, with no jolt, and the layer did not switch itself off
+      const seek = await p.evaluate(() => {
+        const S = window.__sado,
+          f = S.O.fukusa,
+          pos = f.geometry.attributes.position,
+          v = new THREE.Vector3();
+        S.cloth(true);
+        S.sample(2, 36, 0);
+        for (let k = 0; k < 30; k++) S.sample(2, 36 + k / 60, 1 / 60);
+        S.sample(2, 8, 0);
+        const KEEP = { 252: 1, 384: 1, 582: 1, 771: 1, 984: 1, 1092: 1 },
+          out = { shots: {}, worst: [0, 0] };
+        let prev = null;
+        for (let k = -78; k <= 1100; k++) {
+          const t = 9.3 + k / 60;
+          S.sample(2, t, 1 / 60);
+          f.updateMatrixWorld(true);
+          const W = new Float64Array(pos.count * 3);
+          for (let i = 0; i < pos.count; i++) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(f.matrixWorld);
+            W[3 * i] = v.x;
+            W[3 * i + 1] = v.y;
+            W[3 * i + 2] = v.z;
+          }
+          if (prev) {
+            let m = 0;
+            for (let i = 0; i < W.length; i += 3) m = Math.max(m, Math.hypot(W[i] - prev[i], W[i + 1] - prev[i + 1], W[i + 2] - prev[i + 2]));
+            if (m > out.worst[0]) out.worst = [m, t];
+          }
+          prev = W;
+          if (KEEP[k]) out.shots[k] = Array.from(W);
+        }
+        out.stats = S.cloth.stats();
+        return out;
+      });
+      let far = 0;
+      for (const k of Object.keys(seek.shots)) far = Math.max(far, diff(seek.shots[k], shots.on[k]));
+      const sBad = far > 0.0005 || seek.worst[0] > 0.02 || !seek.stats.on || !(seek.stats.calls > 0);
+      if (sBad) fails++;
+      console.log(teacher, `jump to 8 s, then play: the cloth is within ${(far * 1000).toFixed(3)} mm of the uninterrupted lesson's at 13.5–27.5 s; worst ${(seek.worst[0] * 100).toFixed(2)} cm per 1/60 s at ${seek.worst[1].toFixed(3)}s; layer ${seek.stats.on ? 'on' : 'OFF (' + seek.stats.why + ')'}, ${seek.stats.msPerFrame.toFixed(3)} ms per frame in the page`, sBad ? 'FAIL' : '');
+    }
+    // Settings → "Cloth physics": the button shows the state, switches the layer and remembers the choice
+    const btn = await p.evaluate(() => {
+      const el = document.getElementById('clothBtn'),
+        S = window.__sado;
+      if (!el || !S.cloth) return null;
+      S.cloth(true);
+      const out = [el.textContent, el.getAttribute('aria-pressed')];
+      el.click();
+      out.push(el.textContent, el.getAttribute('aria-pressed'), S.cloth.stats().on, localStorage.getItem('sado.clothPhysics'));
+      el.click();
+      out.push(el.textContent, S.cloth.stats().on, localStorage.getItem('sado.clothPhysics'));
+      return out;
+    });
+    const want = ['Cloth physics: on', 'true', 'Cloth physics: off', 'false', false, 'off', 'Cloth physics: on', true, 'on'];
+    const bBad = JSON.stringify(btn) !== JSON.stringify(want);
+    if (bBad) fails++;
+    console.log(teacher, 'Settings button "Cloth physics":', JSON.stringify(btn), bBad ? 'FAIL' : '');
+    // ... and the Key poses pictures of the open step are drawn again with it
+    const strip = await p.evaluate(() => {
+      const S = window.__sado;
+      S.go(2, 5);
+      const cards = [...document.querySelectorAll('#poses canvas')],
+        n = cards.length,
+        // one picture is drawn per frame: enough frames for all of them, then what they show
+        read = () => (S.tick(0.05 * (n + 2)), cards.map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice())),
+        diff = (A, B) => A.map((a, i) => a.reduce((k, v, j) => k + (Math.abs(v - B[i][j]) > 8 ? 1 : 0), 0));
+      const on = read(),
+        el = document.getElementById('clothBtn');
+      el.click();
+      const off = read();
+      el.click();
+      const again = read();
+      return { pictures: n, changed: diff(on, off).filter((x) => x > 0).length, back: diff(on, again).filter((x) => x > 0).length };
+    });
+    const pBad = !(strip.changed >= 2 && strip.changed < strip.pictures) || strip.back > 0;
+    if (pBad) fails++;
+    console.log(teacher, `Key poses after the button: ${strip.changed} of ${strip.pictures} pictures change with the cloth, ${strip.back} differ after switching back`, pBad ? 'FAIL' : '');
     await p.close();
   }
   await b.close();
-  console.log(fails ? `FAIL: ${fails} contact rows out of tolerance` : 'PASS: browser contacts for both teachers');
+  console.log(fails ? `FAIL: ${fails} contact rows out of tolerance` : 'PASS: browser contacts for both teachers, cloth physics on and off');
   process.exit(fails ? 1 : 0);
 }
