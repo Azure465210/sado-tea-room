@@ -4,7 +4,7 @@
 //
 //   node tools/cv/render_ours.js --out DIR [--teacher shizue|ifu] [--start 9.5 --end 29] [--fps 30 | --match VIDEO]
 //        [--size 960x540] [--cam theta,phi,r[,tx,ty,tz]] [--fov 30] [--passes natural,keyed,mask] [--keep fukusa,hands]
-//        [--bg 00ff00] [--no-occlude] [--keep-frames] [--crf 16] [--html dist/sado-tea-room.html]
+//        [--cam-file CAMERA.json] [--bg 00ff00] [--no-occlude] [--keep-frames] [--crf 16] [--html dist/sado-tea-room.html]
 //   node tools/cv/render_ours.js --out DIR --views "theta,phi,r[,fov];..." --at 15.7[,18.9]   (camera search: masks only)
 //
 // Passes (each an MP4 in DIR, plus truth.json):
@@ -19,6 +19,11 @@
 //   target + r * (sin(phi) sin(theta), cos(phi), sin(phi) cos(theta))   and looks at target.
 // theta = 0 is the guest's side, straight in front of the host; theta > 0 moves round to her left (the viewer's right);
 // phi = 0 looks straight down, phi = pi/2 is level. Stage units are metres; the host sits at z = -0.17.
+// --cam-file: a camera measured from the film (film_camera.py) instead of the orbit: {"f": px, "size": [W, H] of the whole
+// film picture, "crop": [x, y, w, h] of the clip cut from it, "R": world to camera (x right, y down, z forward), "C": the
+// camera's place in stage metres}. The render then has the clip's own pixels, so outlines and heights compare directly.
+// truth.json also carries, per frame, stage-space points (metres): both hands (wrist, palm, grip, thumb and index tip, elbow)
+// and the cloth's four corners and centre.
 'use strict';
 const { chromium } = require('playwright');
 const fs = require('fs'),
@@ -70,6 +75,8 @@ if (opt('match')) {
 // default camera: in front of the host and a little to her right, slightly above her hands (a typical lesson video)
 const camArg = String(opt('cam', '-0.35,1.25,1.25,0,0.42,0.05')).split(',').map(Number);
 const fov = +opt('fov', 30);
+const camFile = opt('cam-file') ? JSON.parse(fs.readFileSync(String(opt('cam-file')), 'utf8')) : null;
+if (camFile && !opt('size')) size = [camFile.crop[2], camFile.crop[3]];
 const passes = String(opt('passes', 'natural,keyed,mask')).split(',').filter(Boolean);
 const keep = String(opt('keep', 'fukusa,hands')).split(',').filter(Boolean);
 const bg = parseInt(String(opt('bg', '00ff00')), 16);
@@ -122,7 +129,23 @@ function pageSetup(cfg) {
     sph = new T.Sphere(),
     box = new T.Box3();
 
+  // the film's own camera: pinhole from pixels, with the crop as a view offset
+  function setFilmCam(c) {
+    const [W, H] = c.size,
+      [x, y, w0, h0] = c.crop,
+      R0 = c.R;
+    camera.fov = (2 * Math.atan(H / 2 / c.f) * 180) / Math.PI;
+    camera.aspect = W / H;
+    camera.setViewOffset(W, H, x, y, w0, h0);
+    camera.updateProjectionMatrix();
+    // rows of R: the camera's right, down and forward axes in the stage
+    const m = new T.Matrix4().makeBasis(new T.Vector3(...R0[0]), new T.Vector3(...R0[1]).negate(), new T.Vector3(...R0[2]).negate());
+    camera.quaternion.setFromRotationMatrix(m);
+    camera.position.set(...c.C);
+    camera.updateMatrixWorld(true);
+  }
   function setCam(c) {
+    if (cfg.film) return setFilmCam(cfg.film);
     const [th, ph, r, tx = 0, ty = 0.42, tz = 0.05, f] = c;
     camera.fov = f || cfg.fov;
     camera.aspect = cfg.w / cfg.h;
@@ -216,6 +239,37 @@ function pageSetup(cfg) {
     }
     return res;
   }
+  // stage-space points: the hands (rig) and the cloth's corners A (near left), B (far right), C, D and its centre O
+  const at3 = (p, host) => [p.x, p.y, p.z + (host ? HOST_Z : 0)].map((q) => +q.toFixed(4));
+  let named = null;
+  function points() {
+    const out = {};
+    for (const side of [1, -1]) {
+      const a = S.rig.S.arms[side],
+        h = S.rig.handPoints(a, HP[side]);
+      out[side > 0 ? 'L' : 'R'] = { wrist: at3(a.wrist, 1), elbow: at3(a.elbow, 1), palm: at3(h.palm, 1), grip: at3(h.pinchMid, 1), thumb: at3(h.thumbTip, 1), index: at3(h.tip[0], 1), up: at3(a.up), fwd: at3(a.fwd) };
+    }
+    const M = window.__fukMesh;
+    if (M) {
+      if (!named) {
+        named = {};
+        let X = 0,
+          Z = 0;
+        for (let i = 0; i < M.n; i++) (X = Math.max(X, M.mx[i])), (Z = Math.max(Z, M.mz[i]));
+        for (const [k, x, z] of [['A', -X, -Z], ['B', X, Z], ['C', X, -Z], ['D', -X, Z], ['O', 0, 0]]) {
+          let best = 1e9;
+          for (let i = 0; i < M.n; i++) {
+            const d = Math.hypot(M.mx[i] - x, M.mz[i] - z);
+            if (d < best) (best = d), (named[k] = i);
+          }
+        }
+      }
+      const g = S.O.fukusa.geometry.attributes.position;
+      out.cloth = {};
+      for (const k in named) out.cloth[k] = at3(v.fromBufferAttribute(g, named[k]).applyMatrix4(S.O.fukusa.matrixWorld));
+    }
+    return out;
+  }
   window.__cv = {
     setCam,
     warm(t0, dt, n) {
@@ -226,7 +280,7 @@ function pageSetup(cfg) {
       S.sample(cfg.step, t, dt);
       const imgs = {};
       for (const m of modes) imgs[m] = pass(m);
-      return { imgs, hands: landmarks() };
+      return { imgs, hands: landmarks(), points: points() };
     },
     still(t, cams) {
       // camera search: one moment, many cameras, ground-truth masks only
@@ -261,7 +315,10 @@ function encode(dir, pattern, mp4, gray) {
   await page.addInitScript(INIT);
   await page.route(/three(\.min)?\.js/, (r) => r.fulfill({ body: THREE_SRC, contentType: 'application/javascript' }));
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.goto('file://' + html + '#teacher=' + teacher);
+  // the cloth's mesh stays inside the page's closure: a patched copy of the page hands its material grid to the tool
+  const patched = path.join(out, 'page.html');
+  fs.writeFileSync(patched, pageText.replace('const fukusaPositions =', 'window.__fukMesh = FUK_MESH;\nconst fukusaPositions ='));
+  await page.goto('file://' + patched + '#teacher=' + teacher);
   await page.waitForTimeout(1200);
   await page.click('#introContinue').catch(() => {});
   await page.uncheck('#voiceStart').catch(() => {});
@@ -272,7 +329,7 @@ function encode(dir, pattern, mp4, gray) {
     window.__cvFreeze = true;
   });
   await page.waitForTimeout(150); // the lesson's loop parks itself on its next frame
-  await page.evaluate(pageSetup, { w: size[0], h: size[1], fov, step: stepIndex, keep, bg, occlude });
+  await page.evaluate(pageSetup, { w: size[0], h: size[1], fov, step: stepIndex, keep, bg, occlude, film: camFile });
   if (errs.length) console.warn('page errors:', errs.join(' | '));
 
   if (views) {
@@ -312,7 +369,7 @@ function encode(dir, pattern, mp4, gray) {
     for (const m of passes) writePng(path.join(dirs[m], `${String(k).padStart(5, '0')}.png`), r.imgs[m]);
     let stage = -1;
     if (FUK_CLOCK_OUT) for (let i = 0; i + 1 < FUK_CLOCK_OUT.length; i++) if (t >= FUK_CLOCK_OUT[i] && t < FUK_CLOCK_OUT[i + 1]) stage = i;
-    frames.push({ i: k, t, stage, stageName: stage >= 0 ? CLOCK_NAMES[stage] || 'stage' + stage : t < (FUK_CLOCK_OUT || [0])[0] ? 'draw' : 'after', hands: r.hands });
+    frames.push({ i: k, t, stage, stageName: stage >= 0 ? CLOCK_NAMES[stage] || 'stage' + stage : t < (FUK_CLOCK_OUT || [0])[0] ? 'draw' : 'after', hands: r.hands, points: r.points });
     if (k % 30 === 0) process.stdout.write(`\rframe ${k + 1}/${n}  t=${t.toFixed(2)}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   process.stdout.write('\n');
@@ -329,7 +386,7 @@ function encode(dir, pattern, mp4, gray) {
     end,
     fps,
     size,
-    camera: { theta: camArg[0], phi: camArg[1], r: camArg[2], target: [camArg[3] ?? 0, camArg[4] ?? 0.42, camArg[5] ?? 0.05], fov },
+    camera: { theta: camArg[0], phi: camArg[1], r: camArg[2], target: [camArg[3] ?? 0, camArg[4] ?? 0.42, camArg[5] ?? 0.05], fov, film: camFile },
     passes: Object.fromEntries(passes.map((m) => [m, m + '.mp4'])),
     keep,
     occlude,

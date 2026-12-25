@@ -13,6 +13,13 @@ built page (`dist/sado-tea-room.html`) and video files. **Videos, renders, frame
 | `render_ours.js` | Renders our step 3 (Playwright) from any camera at a video's frame rate: natural, keyed (green) and ground-truth mask passes, plus `truth.json`. |
 | `fit_camera.py` | Finds the orbit camera from which our render looks most like their clip (for `render_ours.js --cam`). |
 | `compare.py` | Aligns theirs and ours (DTW), reports per-phase timing, silhouette IoU, diagonal angle and hand-to-cloth relations, and writes a side-by-side video. |
+| `filmclip.py` | A screen recording or hand-held clip made steady (similarity to one reference frame, from the background only), cropped, at a constant frame rate; every frame keeps its source time. |
+| `filmkey.py` | Keys one known silk colour by chroma, with a rule for the deeply shaded side; green-screen clips without and with the hands. For film where the automatic key fails. |
+| `filmhands.py` | Both hands through a whole folding: landmarks on enlarged crops, joined by a body model's wrists, gaps bridged, hidden spans from palm points read off the picture. Every frame says which. |
+| `film_camera.py` | The film's camera in stage metres from the four corners of one tatami mat, for `render_ours.js --cam-file`. |
+| `film_measure.py` | Per frame, for a film or for our render: the cloth's outline, long edge, palms, elbows, distances in diagonals of the silk (`tracks.csv`). |
+| `film_compare.py` | Table, side-by-side video and contact sheet for a folding whose parts are named and timed by hand, including parts we do not have. |
+| `sabaki_phases.json` | The hand-set parts of the filmed sabaki against our step 3 (times only). |
 | `sheet.py` | Contact sheet of one or several clips, to look at a key before trusting its numbers. |
 | `timewarp.py`, `degrade.py`, `handsclip.py` | Test helpers: a time-warped copy of a clip; a render made to look filmed (small, blurred, noisy, drifting, compressed); a silk-coloured cloth drawn between the hands of a real photograph. |
 | `selftest.py` | The whole pipeline end to end on our own render used as a stand-in reference, with pass/fail checks. |
@@ -92,6 +99,40 @@ $P $T/fukusa_key.py $W/ours/keyed.mp4 --out $W/ours_key --hands-json $W/ours/tru
 # 5. compare (summary.txt, summary.json, phases.csv, warp.png, sidebyside.mp4)
 $P $T/compare.py $W/theirs/descriptors.json $W/ours_key/descriptors.json --out $W/cmp --ours-truth $W/ours/truth.json
 ```
+
+## A film that does not go through our phases (the filmed sabaki)
+
+The three clips of 24 December show a real host in vermilion silk, a pinkish kimono and warm light, filmed as screen
+recordings with a slow drift; the folding has parts ours does not have (the level triangle, the falling tail, the left
+hand going up and down the strip). `analyse.py` would force it into our nine phases. This is the way that worked:
+
+```bash
+P=/home/user/cv/venv312/bin/python; T=tools/cv; V=/home/user/cv/videos; W=/home/user/cv/work/sabaki
+$P $T/filmclip.py $V/sabaki.mp4 --out $W/film --ref 18 --crop 480,60,680,900 --person ...     # --help lists the options
+$P $T/film_camera.py --out $W/camera.json --crop 480,60,680,900 --mat 1.76,0.88 --corners "..." --knees "..."   # read off a frame
+$P $T/filmkey.py $W/film/clip.mp4 --out $W/key --roi 0,250,680,560 --chroma-shift 1           # a first key helps the hands
+$P $T/filmhands.py detect $W/film/clip.mp4 --out $W/hands --key $W/key --every 2
+$P $T/filmhands.py join $W/film/clip.mp4 --out $W/hands --anchors $W/hands/anchors.json
+$P $T/filmkey.py $W/film/clip.mp4 --out $W/key --roi 0,250,680,560 --chroma-shift 1 --hands $W/hands/hands.json --overlay
+$P $T/film_measure.py --clip $W/film/clip.mp4 --key $W/key --hands $W/hands/hands.json --camera $W/camera.json --out $W/measure
+node $T/render_ours.js --out $W/ours --cam-file $W/camera.json --start 8.5 --end 29
+$P $T/film_measure.py --clip $W/ours/natural.mp4 --key $W/ours --truth $W/ours/truth.json --camera $W/camera.json --out $W/measure_ours
+$P $T/film_compare.py --phases $T/sabaki_phases.json --theirs $W/measure/tracks.json --ours $W/measure_ours/tracks.json \
+   --theirs-video $W/key/keyed_hands.mp4 --ours-video $W/ours/keyed.mp4 --ours-start 8.5 --out $W/cmp
+```
+After a change to our folding, only the last three commands are needed; correct the `ours` times in the phases file first.
+
+How far to trust it (measured on `sabaki.mp4`):
+- **Key**: against the cloth traced by hand on eight frames of all stages, IoU 0.84 on average (0.76 on the small pad, 0.93 on
+  the open triangle); the outline is 2 px off in the middle, 5 px at the 90th percentile (1 px is about 1.4 mm). The cloth is a strip
+  40 px wide for half the clip, so 2 px cost much IoU. Weak: motion blur, the pinched corner between the fingers, the
+  brown sleeve lining beside the pad. Warm finger tips had to be cut out by hand (`--ignore`).
+- **Hands**: the right hand is detected in 87% of the frames; the left only in 27%, because the cloth hides it: 66% are palm points
+  read by eye, good to 8-10 px. The body model's right elbow is wrong while that arm is stretched out.
+- **Phase times**: set by hand, good to about 0.1 s. `compare.py` still runs on the parts both foldings share
+  (`film_measure.py --descriptors` writes its input): silhouette IoU 0.42–0.46, with our folding of 25 December.
+- **Metres**: the scale assumes a mat of 1.76 × 0.88 m; depth is not measured, so heights are read on one upright plane.
+  Trust differences of heights to about 0.1 diagonal (4 cm), not better.
 
 ## What the tools measure
 
@@ -200,9 +241,10 @@ fold clock only 74–84% of the time on our renders from other cameras, which is
 
 ## Limits
 
-- **Not yet run on real footage**: the reference videos were not available when the tools were written, so every
-  number above comes from our own renders. Real silk, real hands, a patterned kimono and real lighting will be harder
-  than a render; expect to correct the colour (`--hue`) and some phase times by hand.
+- **Real footage**: the numbers of the self-test come from our own renders. On the first real clip
+  (`sabaki.mp4`, steadied, 13–26 s) the automatic colour of `fukusa_key.py` took the pinkish kimono and the straw mat for the
+  cloth, and the folding does not follow our phases; the `film*` tools above were written for that, and they need more
+  setting by hand.
 - The key needs the fukusa to be the most distinctive held colour; a kimono or obi of the same hue next to the hands
   can win. Check `pick.png` and `overlay.mp4`, then pass `--hue`. Very dark shading and strong highlights fall outside
   the key. A vermilion fukusa is close to skin in hue: the key then leans on saturation, so check the fingers' edges.
