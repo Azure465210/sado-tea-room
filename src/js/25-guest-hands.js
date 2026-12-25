@@ -34,7 +34,7 @@
 //     { at: [x, y, z], fwd, back, touch }   free: `touch` ('palm', 'tips', 'pinch' or a point of the hand) is at `at`; fwd = the way
 //                                           the fingers point, back = the way the back of the hand faces
 //     Any pose takes fingers (0 straight ... 1 fist; or four numbers from the forefinger on), thumb (0 beside the palm ... 1
-//     across it), and turn (radians about the vertical, + = the fingers further inwards).
+//     across it), tuck (0 ... 1: the thumb straight along the forefinger, for a flat hand), and turn (radians about the vertical, + = the fingers further inwards).
 //     Directions are the guest's own and are written for either hand: [outwards, up, forwards].
 //
 //   GUEST.contact('R', 'bowl')              how the hand touches: signed distances in metres from the skin of palm, tips and thumb
@@ -42,7 +42,9 @@
 //   GUEST.check()                           the whole guest: hands in the lap, the tatami, the bowl's clay or each other; arms in
 //                                           the lap or the trunk; error = how far a hand is from where its pose wants it
 //   GUEST.reach([x, y, z])                  the lean (radians) needed to touch that stage point, and what is missing even then
-//   GUEST.eyes()                            the eyes now (stage), for a camera that bows with the body
+//   GUEST.eyes(cap)                         where the eyes are now (stage), leaning with the body up to `cap` radians (0.35): further
+//                                           forwards they would look straight down. The views of 70-guest look from here
+//   GUEST.grips                             the table of grips, for tuning one while looking at it
 const GUEST = (() => {
   const V = (x, y, z) => new THREE.Vector3(x, y, z),
     Q = () => new THREE.Quaternion(),
@@ -60,7 +62,7 @@ const GUEST = (() => {
   const still = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 
   // ---- a resolved hand: where the wrist is and how the hand stands (guest space) ----
-  const newHand = () => ({ w: V(), q: Q(), local: V(0, -SKIN_PALM, 0.055), fingers: [0.2, 0.2, 0.2, 0.2], thumb: 0.2, pinch: 0.01, pinchW: 0 });
+  const newHand = () => ({ w: V(), q: Q(), local: V(0, -SKIN_PALM, 0.055), fingers: [0.2, 0.2, 0.2, 0.2], thumb: 0.2, pinch: 0.01, pinchW: 0, tuck: 0 });
   const copyHand = (a, b) => {
     a.w.copy(b.w);
     a.q.copy(b.q);
@@ -69,6 +71,7 @@ const GUEST = (() => {
     a.thumb = b.thumb;
     a.pinch = b.pinch;
     a.pinchW = b.pinchW;
+    a.tuck = b.tuck;
     return a;
   };
   const m4 = new THREE.Matrix4(),
@@ -122,7 +125,7 @@ const GUEST = (() => {
     }
     return out;
   }
-  const virtual = { side: 1, wrist: V(), fwd: V(), up: V(), curl: 0, fingers: null, thumb: 0, pinch: 0, pinchW: 0 };
+  const virtual = { side: 1, wrist: V(), fwd: V(), up: V(), curl: 0, fingers: null, thumb: 0, pinch: 0, pinchW: 0, tuck: 0 };
   const asArm = (h, side) => {
     virtual.side = side;
     virtual.wrist.copy(h.w);
@@ -132,6 +135,7 @@ const GUEST = (() => {
     virtual.thumb = h.thumb;
     virtual.pinch = h.pinch;
     virtual.pinchW = h.pinchW;
+    virtual.tuck = h.tuck;
     return virtual;
   };
   const skinA = newSkin(),
@@ -142,29 +146,29 @@ const GUEST = (() => {
   const RIM = 0.0632;
   const GRIPS = {
     bowl: {
-      palm: { at: () => [0, 0.0005, 0], touch: [0, -SKIN_PALM, 0.062], fwd: [-0.8, 0.02, 0.6], back: [0, DOWN, 0], fingers: [0.2, 0.17, 0.17, 0.22], thumb: 0, level: true },
-      side: { at: (s) => [s * 0.0618, 0.047, 0.006], touch: 'wrap', fwd: [0.5, -0.12, 0.86], back: [0.86, 0.12, -0.5], fingers: [0.34, 0.36, 0.38, 0.44], thumb: 0.62, level: true },
-      rim: { at: (s, p) => (p.at ? [p.at[0], 0.0745, p.at[1]] : [0, 0.0745, RIM]), touch: 'pinch', pinch: 0.0052, tip: [0.05, -1, 0.1], pad: [0, 0.05, -1], fingers: [0.42, 0.5, 0.62, 0.7], level: true },
+      palm: { at: (s) => [s * 0.0024, 0.0026, 0.0039], touch: [0, -SKIN_PALM, 0.062], fwd: [-0.708, 0.023, 0.706], back: [-0.01, DOWN, 0.006], fingers: [0.24, 0.24, 0.24, 0.24], thumb: 0.07, level: true },
+      side: { at: (s) => [s * 0.0605, 0.0543, -0.0022], touch: 'palm', fwd: [-0.317, 0.084, 0.945], back: [0.737, -0.097, 0.669], fingers: [0.464, 0.368, 0.364, 0.294], pinch: 0.0978, level: true },
+      rim: { at: (s, p) => (p.at ? [p.at[0], 0.0718, p.at[1]] : [s * 0.0084, 0.0718, 0.0617]), touch: 'pinch', pinch: 0.001, tip: [-0.524, -0.817, -0.239], pad: [-0.254, -0.175, -0.951], fingers: [0.631, 0.503, 0.657, 0.561], level: true },
     },
-    chasen: { whisk: { at: () => [0, 0.03, 0], touch: 'pinch', pinch: 0.0245, tip: [-0.1, -0.86, 0.5], pad: [-0.35, -0.35, -0.8], fingers: [0.4, 0.44, 0.56, 0.68], level: true, upright: true } },
-    kuromoji: { pick: { at: () => [0, 0, 0.03], touch: 'pinch', pinch: 0.0042, tip: [0, 0, 1], pad: [-0.86, -0.5, 0], fingers: [0.34, 0.5, 0.62, 0.72], along: true } },
-    sensu: { fan: { at: (s) => [s * 0.045, 0.0035, 0], touch: 'pinch', pinch: 0.0225, tip: [0, -1, 0.05], pad: [0, -0.05, -1], fingers: [0.4, 0.44, 0.52, 0.62], level: true } },
-    kaishi: { paper: { at: (s) => [s * 0.05, 0, 0.035], touch: 'pinch', pinch: 0.0065, tip: [-0.35, 0, 0.9], pad: [0, 1, 0], fingers: [0.16, 0.18, 0.2, 0.26], level: true } },
+    chasen: { whisk: { at: (s) => [s * -0.0066, 0.0307, 0.0047], touch: 'pinch', pinch: 0.0082, tip: [0.008, -0.975, -0.222], pad: [-0.481, -0.331, -0.812], fingers: [0.459, 0.518, 0.473, 0.368], level: true, upright: true } },
+    kuromoji: { pick: { at: (s) => [s * -0.0014, -0.0008, 0.0291], touch: 'pinch', pinch: 0.0011, tip: [-0.163, -0.043, 0.986], pad: [-0.872, -0.49, 0.003], fingers: [0.087, 0.19, 0.292, 0.391], along: true } },
+    sensu: { fan: { at: (s) => [s * 0.05, 0.0062, -0.0005], touch: 'pinch', pinch: 0.0236, tip: [0.096, -0.982, -0.164], pad: [-0.384, -0.362, -0.849], fingers: [0.515, 0.474, 0.527, 0.429], level: true } },
+    kaishi: { paper: { at: (s) => [s * 0.0578, 0.0003, 0.0309], touch: 'pinch', pinch: 0.0021, tip: [-0.441, 0.223, 0.87], pad: [0.263, 0.96, -0.098], fingers: [0.104, 0.082, 0.054, 0.045], level: true } },
   };
   // free poses with a name
   const PUT = {
-    palms: { fwd: [-0.34, -0.08, 0.94], back: [0, 1, 0.08], fingers: [-0.1, -0.1, -0.1, -0.1], thumb: 0.02 }, // flat, turned a little in
+    palms: { fwd: [-0.34, -0.08, 0.94], back: [0, 1, 0.08], fingers: [-0.1, -0.1, -0.1, -0.1], tuck: 1 }, // flat, turned a little in
     tips: { fwd: [-0.2, -0.78, 0.6], back: [0, 0.62, 0.78], fingers: [0.07, 0.06, 0.06, 0.09], thumb: 0.12 }, // the light bow
   };
   const LAP = {
     // the left hand lies in the lap, the right one on it
     lap: [
-      { x: 0.012, z: 0.245, fwd: [-0.9, 0, 0.42], fingers: [0.1, 0.1, 0.12, 0.16], thumb: 0.12 },
-      { x: 0.006, z: 0.23, fwd: [-0.88, 0, 0.46], fingers: [0.14, 0.12, 0.13, 0.17], thumb: 0.15 },
+      { x: 0.012, z: 0.245, fwd: [-0.9, 0, 0.42], fingers: [0.1, 0.1, 0.12, 0.16], tuck: 1 },
+      { x: 0.006, z: 0.23, fwd: [-0.88, 0, 0.46], fingers: [0.14, 0.12, 0.13, 0.17], tuck: 1 },
     ],
     thigh: [
-      { x: 0.098, z: 0.26, fwd: [-0.36, 0, 0.93], fingers: [0.1, 0.09, 0.1, 0.14], thumb: 0.14 },
-      { x: 0.098, z: 0.26, fwd: [-0.36, 0, 0.93], fingers: [0.1, 0.09, 0.1, 0.14], thumb: 0.14 },
+      { x: 0.098, z: 0.26, fwd: [-0.36, 0, 0.93], fingers: [0.1, 0.09, 0.1, 0.14], tuck: 0.8 },
+      { x: 0.098, z: 0.26, fwd: [-0.36, 0, 0.93], fingers: [0.1, 0.09, 0.1, 0.14], tuck: 0.8 },
     ],
   };
   const four = (f, d) => (f == null ? d : typeof f === 'number' ? [f, f, f, f] : f);
@@ -175,6 +179,7 @@ const GUEST = (() => {
     const f = four(p.fingers, g.fingers || [0.2, 0.2, 0.2, 0.2]);
     for (let i = 0; i < 4; i++) h.fingers[i] = f[i];
     h.thumb = p.thumb != null ? p.thumb : g.thumb != null ? g.thumb : 0.25;
+    h.tuck = p.tuck != null ? p.tuck : p.thumb != null ? 0 : g.tuck || 0;
     const pinch = p.pinch != null ? p.pinch : g.pinch;
     h.pinchW = pinch == null ? 0 : 1;
     if (pinch != null) h.pinch = pinch;
@@ -185,10 +190,7 @@ const GUEST = (() => {
     h.q.set(0, 0, 0, 1);
     GUEST_RIG.handPoints(asArm(h, side), HP);
     if (touch === 'pinch') return h.local.copy(HP.pinchMid);
-    if (touch === 'tips') return h.local.copy(HP.tip[0]).add(HP.tip[1]).add(HP.tip[2]).multiplyScalar(1 / 3);
-    // wrap: the skin under the middle of the middle finger's first bone
-    const th = 0.1 + h.fingers[1] * 1.2;
-    return h.local.lerpVectors(HP.base[1], HP.mid[1], 0.5).add(tA.set(0, -Math.cos(th), -Math.sin(th)).multiplyScalar(HP.rad[1]));
+    return h.local.copy(HP.tip[0]).add(HP.tip[1]).add(HP.tip[2]).multiplyScalar(1 / 3); // tips
   }
   // the hand's frame from the two directions of a pose
   function stand(p, g, side, h) {
@@ -308,6 +310,7 @@ const GUEST = (() => {
     h.local.lerpVectors(a.local, b.local, u);
     for (let i = 0; i < 4; i++) h.fingers[i] = lerp(a.fingers[i], b.fingers[i], u);
     h.thumb = lerp(a.thumb, b.thumb, u);
+    h.tuck = lerp(a.tuck, b.tuck, u);
     h.pinchW = lerp(a.pinchW, b.pinchW, u);
     h.pinch = !a.pinchW ? b.pinch : !b.pinchW ? a.pinch : lerp(a.pinch, b.pinch, u);
     return h;
@@ -451,6 +454,7 @@ const GUEST = (() => {
       I.grip.copy(h.w).addScaledVector(K.F, K.gd);
       for (let i = 0; i < 4; i++) K.fingers[i] = h.fingers[i];
       K.thumb = h.thumb;
+      K.tuck = h.tuck;
       K.pinch = h.pinchW > 0 ? h.pinch : null;
       K.pinchW = h.pinchW;
       K.cLocal.copy(h.local);
@@ -570,7 +574,7 @@ const GUEST = (() => {
   function contact(k, thing) {
     const list = distances(k, thing, skinOf(armOf(k), skinA)),
       least = (re) => list.reduce((m, [part, d]) => (re.test(part) ? Math.min(m, d) : m), Infinity);
-    return { least: least(/./), palm: least(/palm/), fingers: [0, 1, 2, 3].map((i) => least(new RegExp('^(finger|tip)' + i))), tips: [0, 1, 2, 3].map((i) => least(new RegExp('^tip' + i))), thumb: least(/thumb/) };
+    return { least: least(/./), palm: least(/palm/), fingers: [0, 1, 2, 3].map((i) => least(new RegExp('^(finger|tip)' + i))), tips: [0, 1, 2, 3].map((i) => least(new RegExp('^tip' + i))), thumb: least(/thumb/), thumbEnd: least(/thumbTip/) };
   }
   function check() {
     const out = { lean: GUEST_RIG.S.pitch || 0 };
@@ -587,8 +591,10 @@ const GUEST = (() => {
         lap = Math.min(lap, tB.y - 0.03 - body.lapTop(tB.x, tB.z)); // the arm itself is about 3 cm thick each way
         body_ = Math.min(body_, -GUEST_RIG.trunkPush(tB, 0.03, tC));
       }
+      const p = chan[k].now;
       out[k] = {
         error,
+        turned: 2 * Math.acos(Math.min(1, Math.abs(handQ.dot(p.q)))), // the wrist could not bend as far as the pose wants (radians)
         lap: contact(k, 'lap').least,
         floor: contact(k, 'floor').least,
         bowl: contact(k, 'bowl').least,
@@ -614,9 +620,13 @@ const GUEST = (() => {
       if (lean > 0.99) return { lean: 1, miss };
     }
   }
+  // GUEST_EYE moved along with the trunk (without the breath), up to a lean of `cap` radians
   const eyeP = V();
-  function eyes() {
-    eyeP.set(0, BODY.headCentre, 0.15).applyQuaternion(GUEST_RIG.S.headQ).add(tA.set(...BODY.headPivot)).applyQuaternion(GUEST_RIG.S.torsoQ).add(GUEST_RIG.S.hip);
+  function eyes(cap = 0.35) {
+    const S = GUEST_RIG.S;
+    if (!on) return GUEST_EYE;
+    GUEST_RIG.torsoQuat(Math.min(cap, trunk.now[0] + S.lean.x), 0, 0, qA); // the head stays over the lap when a shoulder reaches out
+    eyeP.set(GUEST_EYE[0], GUEST_EYE[1], GUEST_Z - GUEST_EYE[2]).sub(S.hip).applyQuaternion(qA).add(S.hip);
     return [eyeP.x, eyeP.y, GUEST_Z - eyeP.z];
   }
   return {
@@ -644,6 +654,7 @@ const GUEST = (() => {
       return body;
     },
     rig: GUEST_RIG,
+    grips: GRIPS,
     skin: (k) => skinOf(armOf(k), newSkin()),
     pose: (k) => chan[k].now,
   };

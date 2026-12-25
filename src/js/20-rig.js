@@ -491,6 +491,7 @@ function makeRig() {
       arm.pinch = K.pinch == null ? null : K.pinch;
       arm.pinchW = K.pinch == null ? 0 : w * (K.pinchW == null ? 1 : K.pinchW);
       arm.pinchLat = !!K.lat;
+      arm.tuck = K.tuck; // the thumb beside the forefinger (the guest's flat hands), see handPoints
       arm.level = K.level || 0;
       arm.dirCost = w;
       arm.dirSnap = w;
@@ -605,6 +606,11 @@ function makeRig() {
     const lw = a.pinchLat && a.pinch != null ? (a.pinchW == null ? 1 : a.pinchW) : 0;
     if (lw > 0) D.addScaledVector(f, 0.018 * lw).addScaledVector(n, -0.006 * lw); // a key pinch brings the thumb's root forward under the index
     hq1.set(0, 0, 0).addScaledVector(f, 0.78 - 0.1 * th).addScaledVector(X, lat * (0.6 - 0.5 * th)).addScaledVector(n, -(0.12 + 0.62 * th)).normalize();
+    if (a.tuck) {
+      // 0 .. 1: a flat, closed hand, the thumb straight along the side of the palm and the forefinger
+      D.addScaledVector(X, lat * 0.002 * a.tuck).addScaledVector(n, 0.006 * a.tuck);
+      hq1.lerp(hq2.copy(f).addScaledVector(X, lat * 0.17), a.tuck).normalize();
+    }
     out.thumbMid.copy(D).addScaledVector(hq1, L1);
     hq1.addScaledVector(f, 0.35).addScaledVector(X, -lat * 0.25).normalize();
     out.thumbTip.copy(out.thumbMid).addScaledVector(hq1, L2);

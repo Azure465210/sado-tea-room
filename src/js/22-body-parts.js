@@ -262,7 +262,7 @@ function makeBodyParts(root, rig) {
   //   rings                keep the sleeve's rings for a cape that has to clear them
   //   floorAt(x, z, armY, reach)   how high a sleeve has to stay there to ride over a utensil (0 = nothing there)
   //   drop                 how far the sleeves hang, 1 = the teachers' (33 cm)
-  function arms({ outer, cuff, hand, plain, nail, claw, talon = false, wing = null, rings = false, floorAt, drop: hang = 1 }) {
+  function arms({ outer, cuff, hand, plain, nail, claw, talon = false, wing = null, rings = false, floorAt, drop: hang = 1, round = false }) {
     const TALON = talon,
       SLEEVE_MAT = wing,
       PALM_TINT = TALON ? [2.3, 2.1, 1.95] : [1.03, 0.82, 0.8];
@@ -404,7 +404,7 @@ function makeBodyParts(root, rig) {
     const ARM = {};
     for (const s of [1, -1]) {
       const A = (ARM[s] = {
-        shoulder: ball(0.047, outer, root, 1, 0.72, 1),
+        shoulder: round ? ball(0.051, outer) : ball(0.047, outer, root, 1, 0.72, 1),
         upper: cyl(0.045, 0.049, outer),
         elbow: ball(0.048, outer),
         fore: cyl(0.041, 0.047, outer),
@@ -416,6 +416,7 @@ function makeBodyParts(root, rig) {
         thumb: [hcyl(0.0082, 0.0095, HM.hand), hcyl(0.007, 0.008, HM.hand), hball(0.0072, HM.plain), hball(0.0081, HM.hand, false)],
       });
       root.add(A.sleeve.mesh, A.palm);
+      if (round) A.joints = [hball(1, HM.hand, false), hball(0.0096, HM.hand, false)]; // the wrist and the root of the thumb, seen from close by
       if (rings) A.rings = [];
       // per finger: first bone, second bone, tip, and the middle joint (fills the corner when the finger bends)
       for (const f of FINGERS) A.fingers.push([hcyl(f[4] * 0.92, f[4], HM.hand), hcyl(f[4] * 0.8, f[4] * 0.92, HM.hand), hball(f[4] * 0.82, HM.plain), hball(f[4] * 0.92, HM.hand, false)]);
@@ -443,7 +444,7 @@ function makeBodyParts(root, rig) {
       const side = a.side,
         A = ARM[side];
       A.shoulder.position.copy(a.shoulder);
-      A.shoulder.position.y -= 0.006;
+      if (!round) A.shoulder.position.y -= 0.006;
       seg(A.upper, a.shoulder, a.elbow);
       A.elbow.position.copy(a.elbow);
       tB.lerpVectors(a.elbow, a.wrist, SLEEVE_MAT ? 0.74 : 0.82);
@@ -521,6 +522,13 @@ function makeBodyParts(root, rig) {
       segH(A.thumb[1], HP.thumbMid, HP.thumbTip, tX);
       A.thumb[2].position.copy(HP.thumbTip);
       A.thumb[2].quaternion.copy(A.thumb[1].quaternion);
+      if (A.joints) {
+        A.joints[0].position.copy(a.wrist);
+        A.joints[0].quaternion.copy(A.wrist.quaternion);
+        A.joints[0].scale.set(0.0248, 0.02, 0.0248 * 0.74);
+        A.joints[1].position.copy(HP.thumbBase);
+        A.joints[1].quaternion.copy(A.thumb[0].quaternion);
+      }
       if (A.claws) clawAt(A.claws[4], HP.thumbTip, 0.004);
       if (A.nails) nailAt(A.nails[4], HP.thumbTip, 0.0079);
     }

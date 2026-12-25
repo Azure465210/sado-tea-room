@@ -29,15 +29,18 @@ function makeGuestBody() {
   const srgb = (hex) => new THREE.Color(hex).convertSRGBToLinear();
   const std = (hex, rough, extra) => new THREE.MeshStandardMaterial(Object.assign({ color: srgb(hex), roughness: rough }, extra || {}));
   const two = { side: THREE.DoubleSide };
-  // cloth that comes too near the lens dissolves in a fine grain instead of filling the picture
-  const nearLens = (m) => {
+  // The sleeves: cloth that comes too near the lens dissolves in a fine grain instead of filling the picture; and the light on
+  // them is softer than on a hard shape, or the two halves of a bent arm, seen from above, look like patches of two cloths
+  const sleeveCloth = (m) => {
     m.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <clipping_planes_fragment>',
-        '#include <clipping_planes_fragment>\n\tif ( smoothstep( 0.13, 0.27, length( vViewPosition ) ) < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;',
-      );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <clipping_planes_fragment>',
+          '#include <clipping_planes_fragment>\n\tif ( smoothstep( 0.13, 0.27, length( vViewPosition ) ) < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;',
+        )
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n\tnormal = normalize( normal + 0.8 * ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );');
     };
-    m.customProgramCacheKey = () => 'guest-near-lens';
+    m.customProgramCacheKey = () => 'guest-sleeve';
     return m;
   };
   const KIMONO = '#66758c',
@@ -49,8 +52,8 @@ function makeGuestBody() {
     obi: std('#3e424c', 0.85, two),
     neck: std(SKIN, 0.75, two),
     skin: std(SKIN, 0.75, two),
-    sleeve: nearLens(std(KIMONO, 0.95, two)),
-    cuff: nearLens(std('#f1eee6', 1, two)),
+    sleeve: sleeveCloth(std(KIMONO, 0.95, two)),
+    cuff: sleeveCloth(std('#f1eee6', 1, two)),
     lap: std(KIMONO, 0.95, two),
     tabi: std('#f1eee6', 1),
     nail: std('#f0cfbf', 0.4),
@@ -66,7 +69,7 @@ function makeGuestBody() {
   body.trunk(trunkG, MAT, (band) => band(0.1, 0.225, 0.007, MAT.obi, 3));
 
   // ---- arms, sleeves and hands ----
-  const arms = body.arms({ outer: MAT.sleeve, cuff: MAT.cuff, hand: MAT.skin, plain: MAT.skin, nail: MAT.nail, drop: 0.78, floorAt });
+  const arms = body.arms({ outer: MAT.sleeve, cuff: MAT.cuff, hand: MAT.skin, plain: MAT.skin, nail: MAT.nail, drop: 0.78, round: true, floorAt });
   // a sleeve gathers up over the things that lie in front of the guest instead of passing through them (as the teachers' do)
   const boxes = ['bowl', 'chasen', 'kaishi', 'kuromoji', 'sensu', 'kashiki'].map((name) => ({ name, b: new THREE.Box3() }));
   function readBoxes() {
@@ -298,12 +301,19 @@ function makeGuestBody() {
     }
   }
   const eye = V(),
-    at = V();
+    at = V(),
+    line = new THREE.Line3(),
+    UPRIGHT = V(0, BODY.headPivot[1] + GUEST_RIG.S.hip.y + 0.07, BODY.headPivot[2] + GUEST_RIG.S.hip.z + 0.03); // the head of a guest who sits straight
   // how much of the head and the trunk the camera sees: nothing near the eyes, everything from arm's length (null: everything)
   function fadeFor(camera) {
     if (!camera) return fade(1);
     camera.getWorldPosition(at);
-    const u = Math.max(0, Math.min(1, (at.distanceTo(root.localToWorld(eye.set(0, 0.07, 0.03).applyQuaternion(headG.quaternion).add(headG.position))) - 0.27) / 0.2));
+    root.worldToLocal(at);
+    eye.set(0, 0.07, 0.03).applyQuaternion(headG.quaternion).add(headG.position);
+    line.start.copy(eye);
+    line.end.copy(UPRIGHT);
+    line.closestPointToPoint(at, true, eye); // a guest who leans forwards does not fill the view of a camera that stayed behind
+    const u = Math.max(0, Math.min(1, (at.distanceTo(eye) - 0.27) / 0.2));
     fade(u * u * (3 - 2 * u));
   }
 

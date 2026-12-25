@@ -90,11 +90,11 @@ function setGlow(o) {
   }
 }
 // ---- the guest's view of each task: everything the task needs, in the free band above the caption, seen from the guest's own
-// eyes (frameFrom, 01-framing; GUEST_EYE, 24-guest-body). Where a phone's band is too low for it the camera steps back a little ----
+// eyes, which lean forwards with the body (frameFrom, 01-framing; GUEST.eyes, 25-guest-hands). Where a phone's band is too low for it the camera steps back a little ----
 // Stage coordinates in metres, like O.*.position; the guest sits at +z and looks towards the host.
 const FAN = { home: [-0.12, 0, 1.05], down: [0, 0, 0.98], half: 0.085 }, // where the fan waits and where it is laid
   PAPER = [0, 0, 0.88]; // the paper with the sweet, in front of the guest (SWEET_Z, 71-sweet-cut)
-const guestLook = (points, options) => frameFrom(GUEST_EYE, points, options);
+const guestLook = (points, options) => frameFrom(() => GUEST.eyes(), points, options);
 const GUEST_VIEWS = {
   // straight ahead: the host and what lies between (the Guest seat button)
   seat: () => guestLook([[0, 1.0, -0.05], [0.42, 0, 0.45], [-0.42, 0, 0.45], [0, 0, 0.72]], { fov: [45, 66], back: 0.1 }),

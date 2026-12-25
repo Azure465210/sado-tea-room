@@ -19,8 +19,9 @@
 //     pad        the part of the band kept free on each side (default 0.04)
 //     cut        true: jump there instead of gliding
 //   frameFrom(eye, points, { fov: [narrowest, widest], back, pad, cut })
-//     the same from a fixed place: the camera stands at `eye` (stage coordinates), looks at the points and chooses the lens
-//     (degrees) that puts them into the band; if even the widest is too narrow it steps back up to `back` metres (default 0.3)
+//     the same from a given place: the camera stands at `eye` (stage coordinates, or a function: eyes that move), looks at the
+//     points and chooses the lens (degrees) that puts them into the band; if even the widest is too narrow it steps back up to
+//     `back` metres (default 0.3). For someone who sits facing the host (-z)
 //   viewBand()   the band as the camera uses it now: { top, bottom, H } in CSS pixels
 const VIEW = {
   top: 0,
@@ -101,9 +102,15 @@ function viewFrom(s, pts) {
       lo[i] = Math.min(lo[i], p[i]);
       hi[i] = Math.max(hi[i], p[i]);
     }
-  const [dx, dy, dz] = s.eye.map((e, i) => e - (lo[i] + hi[i]) / 2),
+  s.at = typeof s.eye === 'function' ? s.eye() : s.eye;
+  const [dx, dy, dz] = s.at.map((e, i) => e - (lo[i] + hi[i]) / 2),
     d = Math.hypot(dx, dy, dz) / (camera.aspect < 0.8 ? 1.12 : 1);
-  const view = (r) => ({ points: pts, theta: Math.atan2(dx * MX, dz), phi: Math.acos(dy / Math.hypot(dx, dy, dz)), r, pad: s.pad });
+  // the head turns only half way to something at the side (a steep view would lie down with it), and it never looks straight
+  // down, where the picture would spin
+  const z = Math.max(dz, 0.2 * dy),
+    theta = Math.atan2(dx * MX, z) / 2,
+    phi = Math.acos(dy / Math.hypot(dx, dy, z));
+  const view = (r) => ({ points: pts, theta, phi, r, pad: s.pad });
   let [a, b] = s.lens;
   const fits = (lens) => ((cam.lens = lens), viewFit(view([d, d])).fits);
   if (fits(a)) b = a;
@@ -214,8 +221,9 @@ function viewTick(dt) {
     changed = viewMeasure(VIEW.read, first);
     if (changed) VIEW.slow = 1.5;
   }
-  if (cam.subject && (changed || typeof cam.subject.points === 'function')) viewSolve();
-  if (first || (changed && viewReduce.matches)) return viewCut(); // a new window size, or reduced motion: no gliding
+  const moved = cam.subject && typeof cam.subject.eye === 'function' && cam.subject.eye().some((e, i) => Math.abs(e - cam.subject.at[i]) > 0.001);
+  if (cam.subject && (changed || moved || typeof cam.subject.points === 'function')) viewSolve();
+  if (first || ((changed || moved) && viewReduce.matches)) return viewCut(); // a new window size, or reduced motion: no gliding
   const k = 1 - Math.pow(VIEW.slow ? 0.06 : 0.001, dt);
   VIEW.y += ((VIEW.top + VIEW.bottom) / 2 / VIEW.H - VIEW.y) * k;
   VIEW.lens += (viewLens() - VIEW.lens) * k;
