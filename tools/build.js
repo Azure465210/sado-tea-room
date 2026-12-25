@@ -57,6 +57,15 @@ let html = shell.replace('/*@MAIN@*/', () => js);
 }
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 const out = path.join(root, 'dist', arg('out') || 'sado-tea-room.html');
+function copyFukusaClips(target) {
+  const directory = path.join(target, 'fukusa');
+  fs.mkdirSync(directory, { recursive: true });
+  for (const part of [1, 2, 3]) {
+    const name = 'video-' + part + '.mp4';
+    fs.copyFileSync(path.join(root, 'media', 'fukusa', name), path.join(directory, name));
+  }
+}
+copyFukusaClips(path.dirname(out));
 fs.writeFileSync(out, html);
 // artifact variant: no doctype/html/head/body wrappers (the publisher adds them)
 const head = html.match(/<head>([\s\S]*?)<\/head>/)[1].replace(/<meta charset[^>]*>\s*/i, '').replace(/<meta name="viewport"[^>]*>\s*/i, '');
@@ -65,6 +74,7 @@ fs.writeFileSync(path.join(root, 'dist', 'artifact.html'), (head.includes('claud
 if (process.argv.includes('--public')) {
   const online = path.join(root, 'dist', 'online');
   fs.mkdirSync(online, { recursive: true });
+  copyFukusaClips(online);
   const publicHtml = html
     .replace('<html lang="en">', '<html lang="en" data-public-build="true">')
     .replace(/^<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]+">\r?\n/m, '')

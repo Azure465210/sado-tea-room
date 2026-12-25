@@ -6,7 +6,7 @@ Choose **Shizue-sensei** or **Urone If** and press **Next** to open the introduc
 
 Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEVOX:冥鳴ひまり recordings in Japanese. Choose **Automatic** to hear them. Browser voices are also available from the Voice menu.
 
-- **Finished page:** `dist/sado-tea-room.html` is a single HTML file. Open it in Chrome or Edge.
+- **Finished page:** Open `dist/sado-tea-room.html` in Chrome or Edge. Keep its adjacent `fukusa/` folder with it for Step 3's video player.
 - **Instructor choice:** **Shizue-sensei**, the tea room's original host, or **Urone If (虚音イフ)**. The selected instructor performs the ceremony as a full-body 3D avatar and narrates the lesson.
 - **The lesson:** 9 steps (greet → purify → … → serve), pose pictures, a Q&A drawer, tap-a-utensil names, and a guest part
   where the user whisks and drinks.
@@ -19,6 +19,7 @@ Shizue's scripted speech comes with Kokoro Emma recordings in English and VOICEV
 | `src/js/NN-*.js` | Page logic, concatenated in filename order inside one IIFE by the build. Main files below. |
 | `src/data/<id>-script.json` | One English or bilingual lesson script per instructor. Schema below. |
 | `src/data/shizue-{en,ja}-audio.json` | Shizue's rendered MP3 clips keyed by the exact text sent to each speech model. |
+| `media/fukusa/` | The three fukusa demonstration clips for the built-in player in Step 3. |
 | `art/final/`, `art/ifu/` | Drawn SVG portrait and `spec.json` (palette, face metrics, style) for Shizue and for Urone If. `art/SPEC.md` is the drawing contract. |
 | `vendor/three.min.js` | Three.js r128, used by the tea room. |
 | `selector/` | React 18 + TypeScript + Tailwind 3 + React Three Fiber instructor selector. It builds to `selector/dist/selector.iife.js` and `selector.css`, which are inlined into the page. |

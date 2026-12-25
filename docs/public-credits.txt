@@ -14,4 +14,8 @@ Shizue-sensei's English narration was generated with Kokoro 82M v1.0
 Shizue-sensei's Japanese narration uses VOICEVOX:冥鳴ひまり.
   https://voicevox.hiroshiba.jp/product/meimei_himari/
 COEIROINK:虚音イフ is the voice credit for Ifu's optional local engine and model.
+
+Fukusa demonstration clips from 《茶道割り稽古》帛紗さばき by 茶道sadoukaikan.
+  https://www.youtube.com/watch?v=9m3mAQWI0ZE
+
 See THIRD-PARTY-NOTICES.txt for the software licenses.

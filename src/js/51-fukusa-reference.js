@@ -1,19 +1,21 @@
-// The fukusa step can pause on the avatar or replay its folding motion in close-up.
+// Pause the avatar during reference playback or replay the fold in close-up.
 const fukusaChoices = document.getElementById('fukusaChoices');
 const fukusaReference = document.getElementById('fukusaReference');
-const fukusaClips = document.getElementById('fukusaLocalClips');
 const fukusaClip = document.getElementById('fukusaClip');
 const fukusaVideo = document.getElementById('fukusaVideo');
 const fukusaVideoError = document.getElementById('fukusaVideoError');
-const canUseLocalClips = location.protocol === 'file:' ||
-  document.documentElement.dataset.localFukusa === 'true';
+const fukusaClipPath = document.documentElement.dataset.localFukusa === 'true' ? '/fukusa/' : './fukusa/';
 let fukusaAvatarPaused = false;
 let fukusaNarrationInterrupted = false;
 
 function selectFukusaClip() {
   fukusaVideoError.hidden = true;
-  const base = location.protocol === 'file:' ? './fukusa/' : '/fukusa/';
-  fukusaVideo.src = base + 'video-' + fukusaClip.value + '.mp4';
+  fukusaVideo.src = fukusaClipPath + 'video-' + fukusaClip.value + '.mp4';
+}
+
+function playFukusaClip() {
+  // Native controls remain available if the browser requires a separate play gesture.
+  fukusaVideo.play().catch(() => {});
 }
 
 document.getElementById('watchFukusaAvatar').addEventListener('click', () => {
@@ -30,9 +32,9 @@ document.getElementById('watchFukusaVideo').addEventListener('click', () => {
   fukusaNarrationInterrupted = TTS.busy;
   paused = true;
   TTS.cancel();
-  fukusaClips.hidden = !canUseLocalClips;
   fukusaReference.showModal();
-  if (canUseLocalClips && !fukusaVideo.hasAttribute('src')) selectFukusaClip();
+  if (!fukusaVideo.hasAttribute('src') || fukusaVideo.error) selectFukusaClip();
+  playFukusaClip();
 });
 document.getElementById('returnToAvatar').addEventListener('click', () => fukusaReference.close());
 fukusaReference.addEventListener('close', () => {
@@ -40,7 +42,10 @@ fukusaReference.addEventListener('close', () => {
   paused = fukusaAvatarPaused;
   if (!paused && playing && fukusaNarrationInterrupted && displayedLine) speak(displayedLine);
 });
-fukusaClip.addEventListener('change', selectFukusaClip);
+fukusaClip.addEventListener('change', () => {
+  selectFukusaClip();
+  playFukusaClip();
+});
 fukusaVideo.addEventListener('error', () => {
   fukusaVideoError.hidden = false;
 });

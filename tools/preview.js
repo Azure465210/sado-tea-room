@@ -10,6 +10,9 @@ const files = {
   '/three.min.js': 'text/javascript; charset=utf-8',
   '/CREDITS.txt': 'text/plain; charset=utf-8',
   '/THIRD-PARTY-NOTICES.txt': 'text/plain; charset=utf-8',
+  '/fukusa/video-1.mp4': 'video/mp4',
+  '/fukusa/video-2.mp4': 'video/mp4',
+  '/fukusa/video-3.mp4': 'video/mp4',
 };
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -19,6 +22,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 if (!Object.keys(files).every(route => fs.existsSync(path.join(directory, route.slice(1))))) {
   console.error('Build the public site first with npm run build.');
   process.exit(1);
+}
+
+function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || (!match[1] && !match[2])) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  return start <= end && start < size ? { start, end } : null;
 }
 
 http.createServer((request, response) => {
@@ -32,12 +43,27 @@ http.createServer((request, response) => {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
   }
-  fs.readFile(path.join(directory, route.slice(1)), (error, body) => {
+  const file = path.join(directory, route.slice(1));
+  fs.stat(file, (error, stat) => {
     if (error) {
       response.writeHead(500).end('Could not read the preview file.');
       return;
     }
-    response.writeHead(200, { 'Content-Type': files[route], 'X-Content-Type-Options': 'nosniff' });
-    response.end(request.method === 'HEAD' ? undefined : body);
+    const rangeHeader = request.headers.range;
+    const range = rangeHeader ? byteRange(rangeHeader, stat.size) : { start: 0, end: stat.size - 1 };
+    if (!range) {
+      response.writeHead(416, { 'Content-Range': 'bytes */' + stat.size }).end();
+      return;
+    }
+    const headers = {
+      'Content-Type': files[route],
+      'Content-Length': range.end - range.start + 1,
+      'Accept-Ranges': 'bytes',
+      'X-Content-Type-Options': 'nosniff',
+    };
+    if (rangeHeader) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${stat.size}`;
+    response.writeHead(rangeHeader ? 206 : 200, headers);
+    if (request.method === 'HEAD' || !stat.size) return response.end();
+    fs.createReadStream(file, range).on('error', () => response.destroy()).pipe(response);
   });
 }).listen(port, '127.0.0.1', () => console.log(`Sado Tea Room public preview: http://127.0.0.1:${port}/`));
