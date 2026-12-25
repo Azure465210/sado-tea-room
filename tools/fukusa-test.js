@@ -518,7 +518,7 @@ results.push(`settle ${perf[15.7].ms.toFixed(3)} / ${perf[25.7].ms.toFixed(3)} m
   ok(fs.existsSync(file), 'src/data/fukusa-cloth.json is missing: run node tools/cloth/bake.js');
   const text = fs.readFileSync(file, 'utf8');
   // as the build does it: the track's text in place of the token
-  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/42-cloth.js'), 'utf8').replace('/*@TEXT:src/data/fukusa-cloth.json@*/', () => JSON.stringify(text)) + ';globalThis.CL = { CLOTH, clothBase, target: () => fukusaTarget, clockIn: FUK_CLOCK_IN, stroke: FUK_STROKE_0, place: FK.PL2, positions: fukusaPositions, normals: fukusaNormals, PC: FUK_PC };', ctx);
+  vm.runInContext(fs.readFileSync(path.join(root, 'src/js/42-cloth.js'), 'utf8').replace('/*@TEXT:src/data/fukusa-cloth.json@*/', () => JSON.stringify(text)) + ';globalThis.CL = { CLOTH, clothBase, target: () => fukusaTarget, clockIn: FUK_CLOCK_IN, stroke: FUK_STROKE_0, hook: FUK_CURL_Q, place: FK.PL2, positions: fukusaPositions, normals: fukusaNormals, PC: FUK_PC };', ctx);
   const CL = ctx.CL,
     st = CL.CLOTH.tool.stats();
   ok(st.track && st.on, 'the cloth track does not load: ' + st.why);
@@ -667,7 +667,20 @@ results.push(`settle ${perf[15.7].ms.toFixed(3)} / ${perf[25.7].ms.toFixed(3)} m
   const end = require('./cloth/lib.js').hangingEnd(hang);
   ok(end.dip <= 0.002, `the droop of the loose end shrinks and grows again by ${(end.dip * 1000).toFixed(1)} mm at ${end.dipAt.toFixed(2)}s`);
   ok(end.rise <= 0.005, `the loose end lifts itself by ${(end.rise * 1000).toFixed(1)} mm in 0.1 s at ${end.riseAt.toFixed(2)}s`);
-  ok(end.climb <= 0.007, `the loose end climbs by ${(end.climb * 1000).toFixed(1)} mm by itself until ${end.climbAt.toFixed(2)}s`);
+  for (const c of end.climbs) ok(c.climb <= c.limit, `the loose end climbs by ${(c.climb * 1000).toFixed(1)} mm by itself until ${c.at.toFixed(2)}s (limit ${c.limit * 1000})`);
+  // ... but where the index hooks the end, the cloth is where the hand plan expects it by the time the finger is there
+  {
+    const Q = edgeList.flat().reduce((a, i) => (Math.hypot(MX[i] - CL.hook[0], MZ[i] - CL.hook[1]) < Math.hypot(MX[a] - CL.hook[0], MZ[a] - CL.hook[1]) ? i : a), 0);
+    let away = 0,
+      at = 0;
+    for (let k = Math.round(24.95 * 60); k <= 26 * 60; k++) {
+      const L = layer(k / 60),
+        T = CL.target(),
+        d = Math.hypot(L[3 * Q] - T[3 * Q], L[3 * Q + 1] - T[3 * Q + 1], L[3 * Q + 2] - T[3 * Q + 2]);
+      if (d > away) (away = d), (at = k / 60);
+    }
+    ok(away <= 0.004, `the cloth layer draws the end ${(away * 1000).toFixed(1)} mm away from the index that hooks it, at ${at.toFixed(2)}s`);
+  }
   // the drawn cloth is the layer's at that very moment (with the hands away from it), and so is its shading
   const away = { arms: {} };
   for (const side of [1, -1]) away.arms[side] = { side, wrist: V().set(side, 2, 1), elbow: V().set(side, 2, 0.7), fwd: V().set(0, 0, 1), up: V().set(0, 1, 0), curl: 0.4, fingers: null, thumb: 0.4, pinch: null };
@@ -780,7 +793,7 @@ results.push(`settle ${perf[15.7].ms.toFixed(3)} / ${perf[25.7].ms.toFixed(3)} m
     ok(budget(ms - msOff, 0.35, 1.2), `settle takes ${ms.toFixed(3)} ms with the cloth layer and ${msOff.toFixed(3)} ms without it at ${t}s`);
     ok(dh < 64 * 1024, `settle with the cloth layer allocates ${(dh / 1024).toFixed(1)} KB per 1000 calls`);
     ok([...pos.array].every(Number.isFinite), 'settled cloth with the layer is finite');
-    results.push(`cloth layer: track ${(text.length / 1024).toFixed(0)} KB loads and fits the fold chain, a stale or damaged one is refused, pure function of time, the loose end hangs ${droop.map((d) => (d * 1000).toFixed(0)).join(' and ')} mm lower at 21.6 and 24.2 s and never lifts itself by more than ${(end.rise * 1000).toFixed(1)} mm in 0.1 s or ${(end.climb * 1000).toFixed(1)} mm in all, nothing outside ${w0}–${w1} s, largest displacement ${(big * 100).toFixed(2)} cm (mean ${((mean / frames) * 1000).toFixed(1)} mm), ${(step * 100).toFixed(2)} cm per 1/60 s (fold chain ${(stepChain * 100).toFixed(2)}), layer order kept on ${rays} rays, ${(on - off).toFixed(3)} ms per frame, settle ${ms.toFixed(3)} ms (${msOff.toFixed(3)} without the layer)`);
+    results.push(`cloth layer: track ${(text.length / 1024).toFixed(0)} KB loads and fits the fold chain, a stale or damaged one is refused, pure function of time, the loose end hangs ${droop.map((d) => (d * 1000).toFixed(0)).join(' and ')} mm lower at 21.6 and 24.2 s and never lifts itself by more than ${(end.rise * 1000).toFixed(1)} mm in 0.1 s, nothing outside ${w0}–${w1} s, largest displacement ${(big * 100).toFixed(2)} cm (mean ${((mean / frames) * 1000).toFixed(1)} mm), ${(step * 100).toFixed(2)} cm per 1/60 s (fold chain ${(stepChain * 100).toFixed(2)}), layer order kept on ${rays} rays, ${(on - off).toFixed(3)} ms per frame, settle ${ms.toFixed(3)} ms (${msOff.toFixed(3)} without the layer)`);
   }
 }
 
@@ -839,7 +852,7 @@ async function browser(html) {
         T = THREE,
         out = [];
       S.setMotion('smooth');
-      const times = [10.9, 12.6, 13.6, 15.7, 17.55, 18.9, 21.0, 23.0, 24.4, 24.5, 25.2, 25.8, 27.2, 28.4, 30.7, 31.0, 36.0, 40.6, 41.0];
+      const times = [10.9, 12.6, 13.6, 15.7, 17.55, 18.9, 21.0, 23.0, 24.4, 24.5, 25.0, 25.2, 25.8, 27.2, 28.4, 30.7, 31.0, 36.0, 40.6, 41.0];
       const HP = { 1: S.rig.makeHandPoints(), '-1': S.rig.makeHandPoints() };
       const tri = new T.Triangle(),
         q = new T.Vector3(),
@@ -895,7 +908,8 @@ async function browser(html) {
       return out;
     });
     for (const r of rows) {
-      const bad = (r.L != null && Math.abs(r.L) > 3) || (r.R != null && Math.abs(r.R) > 3) || (r.Lwrist != null && r.Lwrist < 2);
+      const tol = r.t === 25 ? 4.5 : 3; // (at 25 s the index is just landing on the loose end)
+      const bad = (r.L != null && Math.abs(r.L) > 3) || (r.R != null && Math.abs(r.R) > tol) || (r.Lwrist != null && r.Lwrist < 2);
       if (bad) fails++;
       console.log(who, JSON.stringify(r), bad ? 'FAIL' : '');
     }
@@ -1097,18 +1111,26 @@ async function browser(html) {
     // ... and the Key poses pictures of the open step are drawn again with it
     const strip = await p.evaluate(() => {
       const S = window.__sado;
-      S.go(2, 5);
+      // only the cloth may differ between the pictures: hold the lesson, and stop the clock the steam and the talking run on
+      // (a minute on, when nobody talks any more)
+      const now = performance.now() + 6e4;
+      performance.now = () => now;
+      S.hold(2, 5);
       const cards = [...document.querySelectorAll('#poses canvas')],
         n = cards.length,
         // one picture is drawn per frame: enough frames for all of them, then what they show
         read = () => (S.tick(0.05 * (n + 2)), cards.map((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice())),
         diff = (A, B) => A.map((a, i) => a.reduce((k, v, j) => k + (Math.abs(v - B[i][j]) > 8 ? 1 : 0), 0));
-      const on = read(),
-        el = document.getElementById('clothBtn');
+      read(); // (the first round also settles what moves by itself, such as Urone If's nod)
+      const el = document.getElementById('clothBtn');
+      el.click();
+      el.click();
+      const on = read();
       el.click();
       const off = read();
       el.click();
       const again = read();
+      delete performance.now;
       return { pictures: n, changed: diff(on, off).filter((x) => x > 0).length, back: diff(on, again).filter((x) => x > 0).length };
     });
     const pBad = !(strip.changed >= 2 && strip.changed < strip.pictures) || strip.back > 0;
