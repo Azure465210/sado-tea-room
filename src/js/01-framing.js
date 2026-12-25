@@ -102,46 +102,45 @@ function viewFit({ points, theta, phi, r: [near, far], pad }) {
     depth = P.reduce((s, q) => s + q[2], 0) / P.length;
   let a = 0,
     b = 0,
-    lo = 0,
-    hi = 0,
-    wide = 0;
-  // centre the points at distance d; returns whether they fit
+    tall = 0;
+  // centre the points at distance d; returns whether they fit (a point almost at the lens does not)
   const at = (d) => {
-    for (let k = 0; k < 6; k++) {
-      let x0 = Infinity,
-        x1 = -Infinity;
-      lo = Infinity;
-      hi = -Infinity;
+    if (P.some((q) => d + depth - q[2] < d * 0.25)) return false;
+    let wide = 0;
+    for (let k = 0; k < 8; k++) {
+      let l = null,
+        r = null,
+        lo = null,
+        hi = null;
       for (const [px, py, pz] of P) {
-        const q = Math.max(0.02, d + depth - pz),
-          x = (px - a) / q,
-          y = (py - b) / q;
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
-        lo = Math.min(lo, y);
-        hi = Math.max(hi, y);
+        const q = d + depth - pz,
+          p = { x: (px - a) / q, y: (py - b) / q, q };
+        if (!l || p.x < l.x) l = p;
+        if (!r || p.x > r.x) r = p;
+        if (!lo || p.y < lo.y) lo = p;
+        if (!hi || p.y > hi.y) hi = p;
       }
-      wide = (x1 - x0) / 2;
-      a += ((x0 + x1) / 2) * d;
-      b += ((lo + hi) / 2) * d;
+      wide = (r.x - l.x) / 2;
+      tall = (hi.y - lo.y) / 2;
+      a += (l.x + r.x) / (1 / l.q + 1 / r.q);
+      b += (lo.y + hi.y) / (1 / lo.q + 1 / hi.q);
     }
-    return hi - lo <= 2 * halfV && wide <= halfW;
+    return tall <= halfV && wide <= halfW;
   };
   let d0 = near * portrait,
-    d1 = far * portrait,
-    fits = at(d0);
-  if (fits) d1 = d0;
-  else if ((fits = at(d1)))
+    d1 = far * portrait;
+  if (at(d0)) d1 = d0;
+  else if (at(d1))
     for (let k = 0; k < 24; k++) {
       const m = (d0 + d1) / 2;
       if (at(m)) d1 = m;
       else d0 = m;
     }
   at(d1);
-  if (hi - lo > 2 * halfV) for (let k = 0; k < 6; k++) { // not all of it fits: the lowest point stands just above the panels
-    let low = Infinity;
-    for (const [, py, pz] of P) low = Math.min(low, (py - b) / Math.max(0.02, d1 + depth - pz));
-    b += (low + halfV) * d1;
+  if (tall > halfV) {
+    // not all of it fits: the lowest point stands just above the panels
+    b = Infinity;
+    for (const [, py, pz] of P) b = Math.min(b, py + halfV * (d1 + depth - pz));
   }
   // back from right / up / towards the camera to the world
   return {

@@ -2,6 +2,7 @@
 // the thing the guest is asked to use (step 9) lie under a panel or outside the picture.
 //   node tools/framing-test.js --browser dist/sado-tea-room.html [--teacher shizue,ifu] [--size 1366x768,390x844] [--only hands,after,guest,pick]
 //     [--steps 3,5]     only these of the steps 1 to 8
+//     [--view close]    the same hands in another view: close, top or master (as pressed in Settings; numbers only)
 //     [--report]        only print the numbers (no limits; also works on older builds, for a before / after comparison)
 //     [--json <file>]   write every number
 //     [--jobs n]        pages at a time (default 2: about a minute and a half on a slow CPU; --size splits the work further)
@@ -34,7 +35,8 @@ const teachers = opt('teacher', 'shizue,ifu').split(',');
 const sizes = opt('size', '1366x768,1280x800,390x844,844x390').split(',');
 const only = opt('only') ? new Set(opt('only').split(',')) : null;
 const steps = opt('steps') ? opt('steps').split(',').map((n) => n - 1) : [0, 1, 2, 3, 4, 5, 6, 7];
-const report = argv.includes('--report');
+const view = opt('view', null);
+const report = argv.includes('--report') || !!view;
 const want = (x) => !only || only.has(x);
 
 // The largest share of samples with a hidden hand, for a step and for all eight together.
@@ -146,7 +148,7 @@ async function openPage(b, size, teacher, reducedMotion) {
           const d = q.distanceTo(cam.position);
           ray.set(cam.position, q.clone().sub(cam.position).divideScalar(d));
           ray.far = d - 0.004;
-          const h = ray.intersectObject(S.closeup.scene(), true).find((h) => h.object.isMesh && shown(h.object) && !under(h.object, o) && !(h.object.material.transparent && h.object.material.opacity < 0.5));
+          const h = ray.intersectObject(S.closeup.scene(), true).find((h) => h.object.isMesh && shown(h.object) && !under(h.object, o) && h.object.userData.biteX === undefined && !(h.object.material.transparent && h.object.material.opacity < 0.5));
           if (h) {
             let x = h.object;
             while (x && !x.userData.name) x = x.parent;
@@ -177,6 +179,7 @@ const why = (t) => Object.entries(t.by).sort((a, b) => b[1] - a[1]).map(([k, n])
 
 async function hands(p, afterAvatar) {
   const out = {};
+  if (view) await p.evaluate((id) => document.getElementById(id).click(), 'cam' + view[0].toUpperCase() + view.slice(1));
   for (const i of steps) {
     if (afterAvatar && i < 2) continue;
     const rows = await p.evaluate(([i, after]) => {

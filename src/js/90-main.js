@@ -115,6 +115,7 @@ function advance(dt) {
     p.material.opacity = 0.25 * (1 - k);
     p.scale.setScalar(0.6 + k);
   });
+  cuMainFollow(); // Close-up follows the gestures (56-closeups)
   viewTick(dt); // the free band above the caption box, and the view fitted into it (01-framing)
   if (cam.goal) {
     const g = cam.goal,

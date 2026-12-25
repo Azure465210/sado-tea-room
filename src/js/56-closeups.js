@@ -809,10 +809,14 @@ function cuMainPreset(g) {
   return cuFitPreset(cuGoalTarget(g, new THREE.Vector3()), g.cam[0], g.cam[1], g.cam[2], 30);
 }
 // The folding camera of step 3 (PRESETS.folding: the hanging cloth face-on) with the room's own lens: where the free band is
-// low the camera backs away until the middle half of its picture fits (part 0.5).
+// low the camera backs away until the middle half of its picture fits (part 0.5). For the wiping (the lid, then the scoop)
+// her hands go down to the tatami, so it looks a little lower and from further away.
 function cuFoldingPreset() {
   const f = PRESETS.folding,
-    p = cuFitPreset(new THREE.Vector3(...f.target), f.theta, f.phi, f.r, camera.aspect < 0.8 ? 60 : 50, 0.5);
+    wiping = (t > 28.8 && t < 33.4) || t > 39.3,
+    target = new THREE.Vector3(...f.target);
+  if (wiping) target.y -= 0.12;
+  const p = cuFitPreset(target, f.theta, f.phi, f.r * (wiping ? 1.2 : 1), camera.aspect < 0.8 ? 60 : 50, 0.5);
   p.fov = null;
   return p;
 }
@@ -829,6 +833,7 @@ function cuFitPreset(target, theta, phi, r0, fov, part) {
   return { target: target.toArray(), theta, phi, r, fov };
 }
 for (const ev of ['pointerdown', 'wheel', 'touchstart']) canvas.addEventListener(ev, () => (CU.mainG = null, CU.mainFold = CU.mainClose = false), { passive: true });
+// called from advance() (90-main) before the camera moves
 function cuMainFollow() {
   if (cuReplaying()) return;
   if (CU.mainFold) {
@@ -840,7 +845,7 @@ function cuMainFollow() {
     return;
   }
   if (!CU.mainClose || STEPS[step].interactive) return void (CU.mainG = null);
-  const g = CU.due;
+  const g = cuDueNow();
   if (!g) {
     // stay where it is when the next gesture is near, so that the picture does not go out and in again
     if (!CU.mainG || cuGestureAt(step, Math.min(t, STEPS[step].dur) + 2.5)) return;
@@ -957,7 +962,6 @@ function closeupFrame() {
   CU.lastStep = step;
   CU.lastT = time;
   CU.due = cuDueNow();
-  cuMainFollow();
   CU.hiddenBy = cuHiddenBy();
   // appear 0.2 s after the window opens; stay 0.5 s after it closes (no flashes when seeking). The frame of a jump does not
   // count: the time since the last frame was spent at the old place.
